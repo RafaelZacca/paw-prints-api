@@ -1,8 +1,10 @@
-import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../shared/prisma/prisma.service';
 import { CreatePetDto } from './dto/create-pet.dto';
 import { Pet } from './entities/pet.entity';
 import { PetGender, PetTypes, Prisma } from '@prisma/client';
+
+export const OWNER_ID_ERROR = 'PetsService: owner id must be a positive integer';
 
 @Injectable()
 export class PetsService {
@@ -54,11 +56,13 @@ export class PetsService {
 
   /**
    * Defence in depth: Prisma drops `undefined` from a `where`, so a missing owner would silently mean "every user's pets".
-   * JwtStrategy already rejects such tokens; this keeps every caller (including PPA-002) failing closed.
+   * JwtStrategy already rejects tokens without a valid userId (401), so reaching this means a server bug (e.g. a caller
+   * passing the wrong field). It throws a plain Error on purpose: Nest logs it and answers 500, instead of a 401 that
+   * would blame the client's credentials. Either way it fails closed.
    */
   private assertUserId(userId: number): void {
     if (!Number.isInteger(userId) || userId < 1) {
-      throw new UnauthorizedException();
+      throw new Error(OWNER_ID_ERROR);
     }
   }
 }
