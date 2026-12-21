@@ -42,18 +42,13 @@ npm install
 
 ### 3. Configure Environment Variables
 
-Create a .env file at the root of the project (`cp .env.example .env` gives you working local defaults) and add:
+Copy the template to `.env` at the root of the project:
 
 ```bash
-DATABASE_URL="postgresql://youruser:yourpassword@localhost:5432/yourdatabase?schema=public"
-JWT_SECRET="your_jwt_secret"
-GOOGLE_CLIENT_ID="your_google_client_id"
-GOOGLE_CLIENT_SECRET="your_google_client_secret"
-API_URL="your_api_url"
-WEB_REDIRECT_URL="your_web_redirect_url"
-MOBILE_REDIRECT_URL="your_mobile_redirect_url"
-PLATFORM="mobile" //or web
+cp .env.example .env
 ```
+
+`.env.example` documents every variable and ships working local development defaults: database credentials, a `localhost` `DATABASE_URL`, a local-only `JWT_SECRET`, and placeholder Google credentials. Set `PLATFORM` to `mobile` or `web` to choose where the Google login redirects. Never use these defaults in production.
 
 ### 4. Run Prisma Migrations
 
@@ -117,7 +112,7 @@ Postgres creates its user and database only on an empty volume. If you change `P
 
 ### Port clashes
 
-The API uses host port 3000 and Postgres uses host port 5432. If 5432 is already taken (for example by a local Postgres), set `POSTGRES_PORT` in `.env` to a free port, and change the port in `DATABASE_URL` to match if you also run the API on the host. Inside Compose, the containers always reach the database at `db:5432`.
+The API uses host port 3000 and Postgres uses host port 5432. Postgres is published on `127.0.0.1` only, so the well-known local credentials are never reachable from your network. The API listens on all interfaces on purpose, so the mobile app on a phone or emulator on the same network can reach it. If 5432 is already taken (for example by a local Postgres), set `POSTGRES_PORT` in `.env` to a free port, and change the port in `DATABASE_URL` to match if you also run the API on the host. Inside Compose, the containers always reach the database at `db:5432`.
 
 ### Google sign-in
 
@@ -126,11 +121,12 @@ The API starts with the placeholder Google values, and every route other than Go
 ### Develop on the host against the Compose database
 
 ```bash
-nvm use                 # reads .nvmrc (Node 22)
-docker compose up -d db # start only the database
+nvm use                   # reads .nvmrc (Node 22)
+docker compose stop api   # free port 3000 if the api container is running
+docker compose up -d db   # start only the database
 ```
 
-Then follow the setup steps above (`npm install`, `npx prisma migrate dev`) and run `npm run start:dev`. The `DATABASE_URL` in `.env.example` already points at `localhost`. Stop the `api` container first (`docker compose stop api`) if it is running, because it uses port 3000.
+Then follow the setup steps above (`npm install`, `npx prisma migrate dev`) and run `npm run start:dev`. The `DATABASE_URL` in `.env.example` already points at `localhost`.
 
 ## 🔥 Running the App
 
