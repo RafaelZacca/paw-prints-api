@@ -94,6 +94,9 @@ describe('Pets ownership (e2e)', () => {
 
     app = moduleFixture.createNestApplication();
     await app.init();
+    // Listen once on a fixed loopback address so supertest reuses this server. Without it, supertest opens a new
+    // random port per request, which occasionally collided with another local listener (flaky "Parse Error").
+    await app.listen(0, '127.0.0.1');
   });
 
   afterEach(async () => {
