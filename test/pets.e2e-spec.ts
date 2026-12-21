@@ -9,26 +9,42 @@ import { PrismaService } from './../src/shared/prisma/prisma.service';
 
 const JWT_SECRET = 'e2e-secret';
 
-type PetRow = { id: number; userId: number; name: string; images: unknown[]; medicalRecords: unknown[]; [key: string]: unknown };
+type PetRow = { id: number; userId: number; name: string; [key: string]: unknown };
+type Include = { images?: boolean; medicalRecords?: boolean } | undefined;
 
-/** Minimal in-memory stand-in for prisma.pet, so this spec needs no database. */
+/**
+ * Minimal in-memory stand-in for prisma.pet, so this spec needs no database.
+ * Like Prisma, it returns `images`/`medicalRecords` only when `include` asks for them.
+ */
 function createFakePrisma() {
   const rows: PetRow[] = [];
+  const images = new Map<number, unknown[]>();
+  const medicalRecords = new Map<number, unknown[]>();
   let nextId = 1;
+  const withRelations = (row: PetRow, include: Include) => ({
+    ...row,
+    ...(include?.images ? { images: images.get(row.id) ?? [] } : {}),
+    ...(include?.medicalRecords ? { medicalRecords: medicalRecords.get(row.id) ?? [] } : {}),
+  });
   const seed = (userId: number, name: string) => {
-    const row: PetRow = { id: nextId++, userId, name, images: [], medicalRecords: [] };
+    const row: PetRow = { id: nextId++, userId, name };
     rows.push(row);
+    images.set(row.id, [{ id: row.id, petId: row.id, imageBase64: `img-${name}`, isDefault: true }]);
+    medicalRecords.set(row.id, [{ id: row.id, petId: row.id, title: `record-${name}` }]);
     return row;
   };
   const pet = {
-    findMany: jest.fn(({ where }: { where: { userId: number } }) => Promise.resolve(rows.filter((r) => r.userId === where.userId))),
-    findFirst: jest.fn(({ where }: { where: { id: number; userId: number } }) =>
-      Promise.resolve(rows.find((r) => r.id === where.id && r.userId === where.userId) ?? null),
+    findMany: jest.fn(({ where, include }: { where: { userId: number }; include?: Include }) =>
+      Promise.resolve(rows.filter((r) => r.userId === where.userId).map((r) => withRelations(r, include))),
     ),
+    findFirst: jest.fn(({ where, include }: { where: { id: number; userId: number }; include?: Include }) => {
+      const row = rows.find((r) => r.id === where.id && r.userId === where.userId);
+      return Promise.resolve(row ? withRelations(row, include) : null);
+    }),
     create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
-      const row = { ...data, id: nextId++, images: [], medicalRecords: [] } as unknown as PetRow;
+      const row = { ...data, id: nextId++ } as unknown as PetRow;
       rows.push(row);
-      return Promise.resolve(row);
+      return Promise.resolve({ ...row });
     }),
   };
   return { rows, seed, prisma: { pet } };
@@ -48,6 +64,8 @@ describe('Pets ownership (e2e)', () => {
   const tokenC = tokenFor(3, 'c@e2e.test');
   const tamperedToken = new JwtService({ secret: 'not-the-secret' }).sign({ userId: 1, email: 'a@e2e.test' });
   const expiredToken = jwt.sign({ userId: 1, email: 'a@e2e.test', exp: Math.floor(Date.now() / 1000) - 60 });
+  const noUserIdToken = jwt.sign({ email: 'a@e2e.test' }, { expiresIn: '1h' });
+  const stringUserIdToken = jwt.sign({ userId: '1', email: 'a@e2e.test' }, { expiresIn: '1h' });
 
   const newPet = {
     name: 'A3',
@@ -91,8 +109,8 @@ describe('Pets ownership (e2e)', () => {
 
       expect(ids(res.body as PetRow[])).toEqual([a1.id, a2.id]);
       for (const pet of res.body as PetRow[]) {
-        expect(pet).toHaveProperty('images');
-        expect(pet).toHaveProperty('medicalRecords');
+        expect(pet.images).toEqual([expect.objectContaining({ petId: pet.id, imageBase64: `img-${pet.name}` })]);
+        expect(pet.medicalRecords).toEqual([expect.objectContaining({ petId: pet.id, title: `record-${pet.name}` })]);
       }
     });
 
@@ -105,7 +123,13 @@ describe('Pets ownership (e2e)', () => {
     it("returns the caller's own pet (AC2)", async () => {
       const res = await request(server()).get(`/pets/${a1.id}`).set('Authorization', `Bearer ${tokenA}`).expect(200);
 
-      expect(res.body).toMatchObject({ id: a1.id, name: 'A1', userId: 1, images: [], medicalRecords: [] });
+      expect(res.body).toMatchObject({
+        id: a1.id,
+        name: 'A1',
+        userId: 1,
+        images: [expect.objectContaining({ petId: a1.id, imageBase64: 'img-A1' })],
+        medicalRecords: [expect.objectContaining({ petId: a1.id, title: 'record-A1' })],
+      });
     });
 
     it("returns the same 404 for another user's pet and for a missing id (AC3)", async () => {
@@ -170,6 +194,8 @@ describe('Pets ownership (e2e)', () => {
       ['no Authorization header', () => ({})],
       ['a tampered token', () => ({ Authorization: `Bearer ${tamperedToken}` })],
       ['an expired token', () => ({ Authorization: `Bearer ${expiredToken}` })],
+      ['a validly signed token without userId', () => ({ Authorization: `Bearer ${noUserIdToken}` })],
+      ['a validly signed token with a string userId', () => ({ Authorization: `Bearer ${stringUserIdToken}` })],
     ];
 
     it.each(authHeaders)('returns 401 on every route with %s', async (_label, headers) => {
@@ -184,6 +210,8 @@ describe('Pets ownership (e2e)', () => {
         expect(res.body).toEqual({ message: 'Unauthorized', statusCode: 401 });
       }
       expect(store.rows).toHaveLength(3);
+      expect(store.prisma.pet.findMany).not.toHaveBeenCalled();
+      expect(store.prisma.pet.findFirst).not.toHaveBeenCalled();
       expect(store.prisma.pet.create).not.toHaveBeenCalled();
     });
   });
