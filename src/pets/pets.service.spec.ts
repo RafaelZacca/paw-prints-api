@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { PetsService } from './pets.service';
 import { PrismaService } from '../shared/prisma/prisma.service';
 import { CreatePetDto } from './dto/create-pet.dto';
@@ -146,6 +146,30 @@ describe('PetsService', () => {
       expect(notOwned).toBeInstanceOf(NotFoundException);
       expect((missing as NotFoundException).getResponse()).toEqual((notOwned as NotFoundException).getResponse());
       expect((missing as NotFoundException).message).toBe('Pet not found');
+    });
+  });
+
+  describe('owner guard (defence in depth)', () => {
+    const badUserIds = [undefined, null, NaN, '1', 1.5, 0, -1] as unknown as number[];
+
+    it.each(badUserIds)('findAll should reject userId %p without querying', async (userId) => {
+      await expect(service.findAll(userId)).rejects.toThrow(UnauthorizedException);
+      expect(prisma.pet.findMany).not.toHaveBeenCalled();
+    });
+
+    it.each(badUserIds)('findOwnedOrThrow should reject userId %p without querying', async (userId) => {
+      await expect(service.findOwnedOrThrow(1, userId)).rejects.toThrow(UnauthorizedException);
+      expect(prisma.pet.findFirst).not.toHaveBeenCalled();
+    });
+
+    it.each(badUserIds)('findOne should reject userId %p without querying', async (userId) => {
+      await expect(service.findOne(1, userId)).rejects.toThrow(UnauthorizedException);
+      expect(prisma.pet.findFirst).not.toHaveBeenCalled();
+    });
+
+    it.each(badUserIds)('create should reject userId %p without writing', async (userId) => {
+      await expect(service.create(createDto, userId)).rejects.toThrow(UnauthorizedException);
+      expect(prisma.pet.create).not.toHaveBeenCalled();
     });
   });
 });

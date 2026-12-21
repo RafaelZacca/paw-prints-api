@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../shared/prisma/prisma.service';
 import { CreatePetDto } from './dto/create-pet.dto';
 import { Pet } from './entities/pet.entity';
@@ -8,7 +8,8 @@ import { PetGender, PetTypes, Prisma } from '@prisma/client';
 export class PetsService {
   constructor(private prisma: PrismaService) {}
 
-  create(createPetDto: CreatePetDto, userId: number): Promise<Pet> {
+  async create(createPetDto: CreatePetDto, userId: number): Promise<Pet> {
+    this.assertUserId(userId);
     // Only the DTO's own fields are copied: the owner comes from the token, and any other key in the body
     // (userId, id, createdAt, ...) never reaches Prisma.
     const data: Prisma.PetUncheckedCreateInput = {
@@ -26,7 +27,8 @@ export class PetsService {
     });
   }
 
-  findAll(userId: number): Promise<Pet[]> {
+  async findAll(userId: number): Promise<Pet[]> {
+    this.assertUserId(userId);
     return this.prisma.pet.findMany({
       where: { userId },
       include: { images: true, medicalRecords: true },
@@ -42,10 +44,21 @@ export class PetsService {
    * A missing pet and another user's pet both throw the same 404 on purpose, so ids can't be enumerated.
    */
   async findOwnedOrThrow(id: number, userId: number, include?: Prisma.PetInclude): Promise<Pet> {
+    this.assertUserId(userId);
     const pet = await this.prisma.pet.findFirst({ where: { id, userId }, include });
     if (!pet) {
       throw new NotFoundException('Pet not found');
     }
     return pet;
+  }
+
+  /**
+   * Defence in depth: Prisma drops `undefined` from a `where`, so a missing owner would silently mean "every user's pets".
+   * JwtStrategy already rejects such tokens; this keeps every caller (including PPA-002) failing closed.
+   */
+  private assertUserId(userId: number): void {
+    if (!Number.isInteger(userId) || userId < 1) {
+      throw new UnauthorizedException();
+    }
   }
 }
