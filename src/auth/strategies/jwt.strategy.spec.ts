@@ -1,0 +1,32 @@
+import { UnauthorizedException } from '@nestjs/common';
+import { JwtStrategy } from './jwt.strategy';
+
+describe('JwtStrategy', () => {
+  let strategy: JwtStrategy;
+  const originalSecret = process.env.JWT_SECRET;
+
+  beforeEach(() => {
+    process.env.JWT_SECRET = 'unit-secret';
+    strategy = new JwtStrategy();
+  });
+
+  afterEach(() => {
+    process.env.JWT_SECRET = originalSecret;
+  });
+
+  it('should return userId and email for a valid payload', () => {
+    expect(strategy.validate({ userId: 1, email: 'a@test.dev', iat: 1 })).toEqual({ userId: 1, email: 'a@test.dev' });
+  });
+
+  it.each([
+    ['missing userId', { email: 'a@test.dev' }],
+    ['null userId', { userId: null, email: 'a@test.dev' }],
+    ['string userId', { userId: '1', email: 'a@test.dev' }],
+    ['non-integer userId', { userId: 1.5, email: 'a@test.dev' }],
+    ['zero userId', { userId: 0, email: 'a@test.dev' }],
+    ['negative userId', { userId: -1, email: 'a@test.dev' }],
+    ['undefined payload', undefined],
+  ])('should reject a payload with %s', (_label, payload) => {
+    expect(() => strategy.validate(payload)).toThrow(UnauthorizedException);
+  });
+});
