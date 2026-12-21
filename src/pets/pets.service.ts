@@ -1,36 +1,51 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../shared/prisma/prisma.service';
 import { CreatePetDto } from './dto/create-pet.dto';
 import { Pet } from './entities/pet.entity';
-import { PetGender, PetTypes } from '@prisma/client';
+import { PetGender, PetTypes, Prisma } from '@prisma/client';
 
 @Injectable()
 export class PetsService {
   constructor(private prisma: PrismaService) {}
 
-  create(createPetDto: CreatePetDto): Promise<Pet> {
-    const data = {
-      ...createPetDto,
+  create(createPetDto: CreatePetDto, userId: number): Promise<Pet> {
+    // Only the DTO's own fields are copied: the owner comes from the token, and any other key in the body
+    // (userId, id, createdAt, ...) never reaches Prisma.
+    const data: Prisma.PetUncheckedCreateInput = {
+      name: createPetDto.name,
+      description: createPetDto.description,
+      breed: createPetDto.breed,
+      location: createPetDto.location,
       birthDate: new Date(createPetDto.birthDate).toISOString(),
       gender: createPetDto.gender.toUpperCase() as PetGender,
       type: createPetDto.type.toUpperCase() as PetTypes,
-      userId: parseInt(createPetDto.userId.toString()),
+      userId,
     };
     return this.prisma.pet.create({
       data,
     });
   }
 
-  findAll(): Promise<Pet[]> {
+  findAll(userId: number): Promise<Pet[]> {
     return this.prisma.pet.findMany({
+      where: { userId },
       include: { images: true, medicalRecords: true },
     });
   }
 
-  findOne(id: number): Promise<Pet | null> {
-    return this.prisma.pet.findUnique({
-      where: { id },
-      include: { images: true, medicalRecords: true },
-    });
+  findOne(id: number, userId: number): Promise<Pet> {
+    return this.findOwnedOrThrow(id, userId, { images: true, medicalRecords: true });
+  }
+
+  /**
+   * Shared ownership check (reused by PPA-002): returns the pet only if it belongs to `userId`.
+   * A missing pet and another user's pet both throw the same 404 on purpose, so ids can't be enumerated.
+   */
+  async findOwnedOrThrow(id: number, userId: number, include?: Prisma.PetInclude): Promise<Pet> {
+    const pet = await this.prisma.pet.findFirst({ where: { id, userId }, include });
+    if (!pet) {
+      throw new NotFoundException('Pet not found');
+    }
+    return pet;
   }
 }
