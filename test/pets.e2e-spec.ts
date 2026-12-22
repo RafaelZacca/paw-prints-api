@@ -288,6 +288,8 @@ describe('Pets ownership (e2e)', () => {
       ['week birthDate', { birthDate: '2023-W01' }, 'birthDate must be an ISO 8601 date'],
       ['basic-format birthDate', { birthDate: '20230101' }, 'birthDate must be an ISO 8601 date'],
       ['impossible birthDate', { birthDate: '2023-02-30' }, 'birthDate must be an ISO 8601 date'],
+      ['birthDate after year 9999 in UTC', { birthDate: '9999-12-31T23:00:00-01:00' }, 'birthDate must be an ISO 8601 date'],
+      ['birthDate before year 0000 in UTC', { birthDate: '0000-01T00:00:00+14:00' }, 'birthDate must be an ISO 8601 date'],
     ];
 
     it.each(oneRuleBroken)('returns a single-message 400 for a %s and writes nothing (AC3)', async (_label, change, message) => {
@@ -295,6 +297,20 @@ describe('Pets ownership (e2e)', () => {
 
       expect(res.body).toEqual(badRequest(message));
       expectNoWrite();
+    });
+
+    it.each(['9999-12-31T23:59:59Z', '0000-01T00:00Z', '0001-01T00:00:00+14:00'])('stores the edge birthDate %p (AC8)', async (birthDate) => {
+      const res = await postPet({ ...mobilePet, birthDate }).expect(201);
+
+      expect(res.body).toMatchObject({ birthDate: new Date(birthDate).toISOString() });
+    });
+
+    it('judges a birthDate without an offset by its UTC year in the server time zone (AC8)', async () => {
+      const birthDate = '9999-12-31T23:59:59';
+      const res = await postPet({ ...mobilePet, birthDate });
+
+      // 201 on a server at or east of UTC, 400 west of it (the instant is then in year 10000), never 500.
+      expect(res.status).toBe(new Date(birthDate).getUTCFullYear() <= 9999 ? 201 : 400);
     });
 
     it('accepts text with characters outside the Basic Multilingual Plane (AC8)', async () => {
