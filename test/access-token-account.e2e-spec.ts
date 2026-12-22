@@ -109,6 +109,17 @@ describe('Access token account check (e2e)', () => {
       expect(prisma.user.findUnique.mock.calls[0][0].where).toEqual({ id: 9 });
     });
 
+    it('should still look up the largest id the column can hold', async () => {
+      const response = await http()
+        .get('/users/me')
+        .set('Authorization', `Bearer ${tokenFor(2147483647, 'max@e2e.test')}`)
+        .expect(401);
+
+      expect(response.body).toEqual(UNAUTHORIZED_BODY);
+      expect(prisma.user.findUnique).toHaveBeenCalledTimes(1);
+      expect(prisma.user.findUnique.mock.calls[0][0].where).toEqual({ id: 2147483647 });
+    });
+
     it.each([
       ['GET /pets', () => http().get('/pets')],
       ['GET /pets/1', () => http().get('/pets/1')],
@@ -178,6 +189,8 @@ describe('Access token account check (e2e)', () => {
       ['a token without userId', () => jwt().sign({ email: 'ana@e2e.test' })],
       ['a token with userId 0', () => jwt().sign({ userId: 0, email: 'ana@e2e.test' })],
       ['a token with a string userId', () => jwt().sign({ userId: '1', email: 'ana@e2e.test' })],
+      ['a token with a userId just above the id column range', () => jwt().sign({ userId: 2147483648, email: 'ana@e2e.test' })],
+      ['a token with a userId far above the id column range', () => jwt().sign({ userId: 3000000000, email: 'ana@e2e.test' })],
       ['a token without email', () => jwt().sign({ userId: 1 })],
       ['a sign-in state', signInState],
     ])('should answer 401 to %s without looking the account up', async (_label, tokenOf) => {

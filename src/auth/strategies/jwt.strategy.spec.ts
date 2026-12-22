@@ -53,6 +53,8 @@ describe('JwtStrategy', () => {
     ['non-integer userId', { userId: 1.5, email: 'a@test.dev' }],
     ['zero userId', { userId: 0, email: 'a@test.dev' }],
     ['negative userId', { userId: -1, email: 'a@test.dev' }],
+    ['userId just above the id column range', { userId: 2147483648, email: 'a@test.dev' }],
+    ['userId far above the id column range', { userId: 3000000000, email: 'a@test.dev' }],
     ['missing email', { userId: 1 }],
     ['non-string email', { userId: 1, email: 42 }],
     ['undefined payload', undefined],
@@ -60,6 +62,13 @@ describe('JwtStrategy', () => {
     await expect(strategy.validate(payload)).rejects.toThrow(UnauthorizedException);
 
     expect(prisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('should look up the largest id the column can hold', async () => {
+    prisma.user.findUnique.mockResolvedValue({ id: 2147483647, email: 'a@test.dev' });
+
+    await expect(strategy.validate({ userId: 2147483647, email: 'a@test.dev' })).resolves.toEqual({ userId: 2147483647, email: 'a@test.dev' });
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { id: 2147483647 }, select: { id: true, email: true } });
   });
 
   it('should reject a token whose account no longer exists', async () => {
