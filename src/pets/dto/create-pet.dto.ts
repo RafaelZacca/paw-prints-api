@@ -1,32 +1,39 @@
 import { PetGender, PetTypes } from '@prisma/client';
-import { IsString, IsDateString, IsNotEmpty } from 'class-validator';
+import { IsString, IsNotEmpty } from 'class-validator';
+import { IS_REQUIRED, MUST_BE_STRING } from '../../shared/validation/validation-messages';
+import { IsEnumIgnoringCase } from '../../shared/validation/is-enum-ignoring-case.decorator';
+import { IsIsoDate } from '../../shared/validation/is-iso-date.decorator';
 
+// Violations are reported in the order the fields are declared here.
 export class CreatePetDto {
-  @IsString()
-  @IsNotEmpty()
+  @IsNotEmpty(IS_REQUIRED)
+  @IsString(MUST_BE_STRING)
   name: string;
 
-  @IsString()
-  @IsNotEmpty()
+  @IsNotEmpty(IS_REQUIRED)
+  @IsString(MUST_BE_STRING)
   description: string;
 
-  @IsString()
-  @IsNotEmpty()
+  @IsNotEmpty(IS_REQUIRED)
+  @IsString(MUST_BE_STRING)
+  @IsEnumIgnoringCase(PetTypes)
   type: PetTypes;
 
-  @IsString()
-  @IsNotEmpty()
+  @IsNotEmpty(IS_REQUIRED)
+  @IsString(MUST_BE_STRING)
   breed: string;
 
-  @IsDateString()
-  @IsNotEmpty()
+  @IsNotEmpty(IS_REQUIRED)
+  @IsString(MUST_BE_STRING)
+  @IsIsoDate()
   birthDate: string;
 
-  @IsString()
-  @IsNotEmpty()
+  @IsNotEmpty(IS_REQUIRED)
+  @IsString(MUST_BE_STRING)
+  @IsEnumIgnoringCase(PetGender)
   gender: PetGender;
 
-  @IsString()
-  @IsNotEmpty()
+  @IsNotEmpty(IS_REQUIRED)
+  @IsString(MUST_BE_STRING)
   location: string;
 }

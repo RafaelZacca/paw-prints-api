@@ -1,27 +1,38 @@
 import { MedicalRecordTypes } from '@prisma/client';
-import { IsString, IsInt, IsNotEmpty } from 'class-validator';
+import { IsString, IsInt, IsNotEmpty, IsDefined, IsOptional, Min, Max } from 'class-validator';
+import { MAX_PET_ID } from '../../pets/pipes/parse-pet-id.pipe';
+import { ID_IN_RANGE, IS_REQUIRED, MUST_BE_INTEGER, MUST_BE_STRING } from '../../shared/validation/validation-messages';
+import { IsEnumIgnoringCase } from '../../shared/validation/is-enum-ignoring-case.decorator';
+import { IsIsoDate } from '../../shared/validation/is-iso-date.decorator';
 
+// Violations are reported in the order the fields are declared here.
 export class CreateMedicalRecordDto {
-  @IsInt()
-  @IsNotEmpty()
+  @IsDefined(IS_REQUIRED)
+  @IsInt(MUST_BE_INTEGER)
+  @Min(1, ID_IN_RANGE)
+  @Max(MAX_PET_ID, ID_IN_RANGE)
   petId: number;
 
-  @IsString()
-  @IsNotEmpty()
+  @IsNotEmpty(IS_REQUIRED)
+  @IsString(MUST_BE_STRING)
   title: string;
 
-  @IsString()
-  @IsNotEmpty()
+  @IsNotEmpty(IS_REQUIRED)
+  @IsString(MUST_BE_STRING)
+  @IsEnumIgnoringCase(MedicalRecordTypes)
   type: MedicalRecordTypes;
 
-  @IsString()
-  @IsNotEmpty()
+  @IsNotEmpty(IS_REQUIRED)
+  @IsString(MUST_BE_STRING)
   description: string;
 
-  @IsString()
+  // Optional: the mobile app sends "" when no photo was added.
+  @IsOptional()
+  @IsString(MUST_BE_STRING)
   imageBase64?: string;
 
-  @IsString()
-  @IsNotEmpty()
+  @IsNotEmpty(IS_REQUIRED)
+  @IsString(MUST_BE_STRING)
+  @IsIsoDate()
   date: string;
 }
