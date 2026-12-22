@@ -57,9 +57,9 @@ cp .env.example .env
 | `GOOGLE_CLIENT_ID` | Yes | Google OAuth client ID. |
 | `GOOGLE_CLIENT_SECRET` | Yes | Google OAuth client secret. |
 | `API_URL` | Yes | Public base URL of the API. The Google callback is `${API_URL}/auth/google/callback`. |
-| `WEB_REDIRECT_URL` | When `PLATFORM` is `web` | Where a web login lands: `${WEB_REDIRECT_URL}/auth/callback?token=…`. |
-| `MOBILE_REDIRECT_URL` | When `PLATFORM` is `mobile` | Deep-link scheme for a mobile login: `${MOBILE_REDIRECT_URL}://callback?token=…`. |
-| `PLATFORM` | No (default `web`) | `web` or `mobile`. Chooses where the Google login redirects, and which redirect variable is required. Any other value is rejected. |
+| `WEB_REDIRECT_URL` | When `PLATFORM` is `web` | Where a web login lands: `${WEB_REDIRECT_URL}/auth/callback?token=…`. Required when web is the default platform; otherwise optional, and web sign-in returns 400 without it. |
+| `MOBILE_REDIRECT_URL` | When `PLATFORM` is `mobile` | Deep-link scheme for a mobile login: `${MOBILE_REDIRECT_URL}://callback?token=…`. Required when mobile is the default platform; otherwise optional, and mobile sign-in returns 400 without it. |
+| `PLATFORM` | No (default `web`) | `web` or `mobile`. The default platform, used when a sign-in request does not name one (see [Authentication](#-authentication)), and the one whose redirect variable is required. Any other value is rejected. |
 | `PORT` | No (default `3000`) | Port the API listens on. |
 
 `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` and `POSTGRES_PORT` are used by Docker Compose only.
@@ -200,6 +200,10 @@ This app uses Google OAuth to sign in users. JWT tokens are returned and must be
 ```bash
 Authorization: Bearer <your_token>
 ```
+
+**Google sign-in.** A client starts sign-in with `GET /auth/google?state=web` or `GET /auth/google?state=mobile`, so one API serves both clients. Without `state`, the default `PLATFORM` is used. Any other value (for example a URL, `MOBILE`, an empty or repeated `state`) is rejected with `400` and no redirect.
+
+The API never forwards the client's value. It sends Google its own `state`: a JWT signed with `JWT_SECRET` that names the platform and expires after 10 minutes. On `GET /auth/google/callback` the API checks that state before it exchanges the code with Google, then redirects only to the configured URL for that platform (`WEB_REDIRECT_URL` or `MOBILE_REDIRECT_URL`). A missing, forged or expired state gets `400` and no token. If Google refuses the sign-in (for example an invalid or expired code), the callback returns `401` without a token.
 
 ## 🧑‍💻 Author
 
