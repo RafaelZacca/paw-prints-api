@@ -6,6 +6,7 @@ import { App } from 'supertest/types';
 import { PetsModule } from './../src/pets/pets.module';
 import { JwtStrategy } from './../src/auth/strategies/jwt.strategy';
 import { PrismaService } from './../src/shared/prisma/prisma.service';
+import { PrismaModule } from './../src/shared/prisma/prisma.module';
 
 const JWT_SECRET = 'e2e-secret';
 
@@ -94,8 +95,8 @@ describe('Pets ownership (e2e)', () => {
     b1 = store.seed(2, 'B1');
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [PetsModule],
-      providers: [JwtStrategy, PrismaService],
+      imports: [PrismaModule, PetsModule],
+      providers: [JwtStrategy],
     })
       .overrideProvider(PrismaService)
       .useValue(store.prisma)
