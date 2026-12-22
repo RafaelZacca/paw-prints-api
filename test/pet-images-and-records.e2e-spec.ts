@@ -192,6 +192,9 @@ describe('Pet images and medical records ownership (e2e)', () => {
       ['negative', -1, 'Validation failed (petId must be between 1 and 2147483647)'],
       ['int4 + 1', 2147483648, 'Validation failed (petId must be between 1 and 2147483647)'],
       ['far out of int4', 99999999999, 'Validation failed (petId must be between 1 and 2147483647)'],
+      ['string 5', '5', 'Validation failed (petId must be an integer)'],
+      ['zero-padded string', '007', 'Validation failed (petId must be an integer)'],
+      ['boolean', true, 'Validation failed (petId must be an integer)'],
     ];
     const cases = routes.flatMap(([route, body]) => invalid.map(([label, petId, message]) => [route, label, body(petId), message] as const));
 
@@ -214,6 +217,14 @@ describe('Pet images and medical records ownership (e2e)', () => {
       expect(store.prisma.pet.findFirst).not.toHaveBeenCalled();
       expect(store.prisma.petImage.create).not.toHaveBeenCalled();
       expect(store.prisma.medicalRecord.create).not.toHaveBeenCalled();
+    });
+
+    it.each(routes)('%s reads the JSON number 1e3 as the integer 1000', async (route, body) => {
+      const raw = JSON.stringify(body(0)).replace('"petId":0', '"petId":1e3');
+      const res = await request(server()).post(route).set('Authorization', `Bearer ${tokenA}`).set('Content-Type', 'application/json').send(raw).expect(404);
+
+      expect(res.body).toEqual(notFound);
+      expect(store.prisma.pet.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 1000, userId: 1 } }));
     });
   });
 
@@ -271,6 +282,155 @@ describe('Pet images and medical records ownership (e2e)', () => {
       expect(store.prisma.medicalRecord.create).not.toHaveBeenCalled();
       expect(store.images).toHaveLength(1);
       expect(store.records).toHaveLength(1);
+    });
+  });
+
+  describe('body validation (PPA-003)', () => {
+    const badRequest = (message: string) => ({ message: `Validation failed (${message})`, error: 'Bad Request', statusCode: 400 });
+    // The exact payloads the mobile app sends. A record without a photo has imageBase64: ''.
+    const mobileImage = (petId: number) => ({ petId, imageBase64: 'data:image/png;base64,AAA' });
+    const mobileRecord = (petId: number) => ({
+      title: 'Rabies',
+      description: 'Yearly',
+      date: '2024-05-01T10:00:00',
+      type: 'VACCINE',
+      imageBase64: '',
+      petId,
+    });
+    const post = (route: string, body: unknown, token = tokenA) =>
+      request(server())
+        .post(route)
+        .set('Authorization', `Bearer ${token}`)
+        .send(body as object);
+    const expectNoDatabaseCall = () => {
+      expect(store.prisma.pet.findFirst).not.toHaveBeenCalled();
+      expect(store.prisma.petImage.findMany).not.toHaveBeenCalled();
+      expect(store.prisma.petImage.create).not.toHaveBeenCalled();
+      expect(store.prisma.medicalRecord.create).not.toHaveBeenCalled();
+    };
+
+    it('accepts the mobile image payload (AC1)', async () => {
+      const res = await post('/pet-images', mobileImage(a1.id)).expect(201);
+
+      expect(res.body).toMatchObject({ petId: a1.id, imageBase64: 'data:image/png;base64,AAA', isDefault: true });
+    });
+
+    it.each([[''], [null], [undefined], ['data:image/png;base64,AAA']])('accepts the mobile record payload with imageBase64 %p (AC1)', async (imageBase64) => {
+      const res = await post('/medical-records', { ...mobileRecord(a1.id), imageBase64 }).expect(201);
+
+      expect(res.body).toMatchObject({ petId: a1.id, title: 'Rabies', type: 'VACCINE' });
+    });
+
+    it('strips unknown keys on /pet-images, and isDefault still follows the first-image rule (AC2)', async () => {
+      const extras = { userId: 2, id: 424242, createdAt: '2000-01-01T00:00:00Z', pet: { connect: { id: b1.id } }, foo: 'bar' };
+      const first = await post('/pet-images', { ...mobileImage(a1.id), ...extras, isDefault: false }).expect(201);
+      const second = await post('/pet-images', { ...mobileImage(a1.id), ...extras, isDefault: true }).expect(201);
+
+      expect(first.body).toMatchObject({ petId: a1.id, isDefault: true });
+      expect(second.body).toMatchObject({ petId: a1.id, isDefault: false });
+      for (const res of [first, second]) {
+        expect((res.body as ImageRow).id).not.toBe(424242);
+        expect(res.body).not.toHaveProperty('foo');
+        expect(res.body).not.toHaveProperty('pet');
+        expect(res.body).not.toHaveProperty('userId');
+      }
+      for (const [{ data }] of store.prisma.petImage.create.mock.calls as [{ data: Record<string, unknown> }][]) {
+        for (const key of ['userId', 'id', 'createdAt', 'pet', 'foo']) {
+          expect(data).not.toHaveProperty(key);
+        }
+      }
+      expect(store.images.filter((i) => i.petId === b1.id)).toHaveLength(1);
+    });
+
+    it('strips unknown keys on /medical-records (AC2)', async () => {
+      const extras = { userId: 2, id: 424242, createdAt: '2000-01-01T00:00:00Z', pet: { connect: { id: b1.id } }, isDefault: true, foo: 'bar' };
+      const res = await post('/medical-records', { ...mobileRecord(a1.id), ...extras }).expect(201);
+
+      expect((res.body as RecordRow).id).not.toBe(424242);
+      expect(res.body).not.toHaveProperty('foo');
+      expect(res.body).not.toHaveProperty('isDefault');
+      const data = store.prisma.medicalRecord.create.mock.calls[0][0].data;
+      for (const key of ['userId', 'id', 'createdAt', 'pet', 'isDefault', 'foo']) {
+        expect(data).not.toHaveProperty(key);
+      }
+      expect(store.records.filter((r) => r.petId === b1.id)).toHaveLength(1);
+    });
+
+    type Row = [string, string, Record<string, unknown>, string];
+    const requiredString = (route: string, field: string): Row[] => [
+      [route, `missing ${field}`, { [field]: undefined }, `${field} is required`],
+      [route, `null ${field}`, { [field]: null }, `${field} is required`],
+      [route, `empty ${field}`, { [field]: '' }, `${field} is required`],
+      [route, `numeric ${field}`, { [field]: 123 }, `${field} must be a string`],
+    ];
+    const oneRuleBroken: Row[] = [
+      ...requiredString('/pet-images', 'imageBase64'),
+      ...['title', 'type', 'description', 'date'].flatMap((field) => requiredString('/medical-records', field)),
+      ['/medical-records', 'unknown type', { type: 'DENTAL' }, 'type must be one of: VACCINE, CHECKUP, SURGERY'],
+      ['/medical-records', 'unparseable date', { date: 'not-a-date' }, 'date must be an ISO 8601 date'],
+      ['/medical-records', 'week date', { date: '2023-W01' }, 'date must be an ISO 8601 date'],
+      ['/medical-records', 'basic-format date', { date: '20230101' }, 'date must be an ISO 8601 date'],
+      ['/medical-records', 'numeric imageBase64', { imageBase64: 5 }, 'imageBase64 must be a string'],
+    ];
+
+    it.each(oneRuleBroken)('%s returns a single-message 400 for a %s and never touches the database (AC3, AC6)', async (route, _label, change, message) => {
+      const valid = route === '/pet-images' ? mobileImage(a1.id) : mobileRecord(a1.id);
+      const res = await post(route, { ...valid, ...change }).expect(400);
+
+      expect(res.body).toEqual(badRequest(message));
+      expectNoDatabaseCall();
+    });
+
+    it.each([
+      ['/pet-images', 'petId is required; imageBase64 is required'],
+      ['/medical-records', 'petId is required; title is required; type is required; description is required; date is required'],
+    ])('%s lists every invalid field of an empty body in dto order (AC4)', async (route, message) => {
+      const res = await post(route, {}).expect(400);
+
+      expect(res.body).toEqual(badRequest(message));
+      expectNoDatabaseCall();
+    });
+
+    it("answers 400, not 404, for an invalid body that targets another user's pet (AC6)", async () => {
+      const image = await post('/pet-images', { petId: b1.id }).expect(400);
+      const record = await post('/medical-records', { ...mobileRecord(b1.id), date: 'not-a-date' }).expect(400);
+
+      expect(image.body).toEqual(badRequest('imageBase64 is required'));
+      expect(record.body).toEqual(badRequest('date must be an ISO 8601 date'));
+      expectNoDatabaseCall();
+    });
+
+    const values: unknown[] = [123, null, true, {}, [], 'x', ''];
+    const fieldsByRoute: [string, string[]][] = [
+      ['/pet-images', ['petId', 'imageBase64']],
+      ['/medical-records', ['petId', 'title', 'type', 'description', 'imageBase64', 'date']],
+    ];
+    // A valid but unknown petId (123) passes validation and gets the ownership 404.
+    const expectedStatus = (route: string, field: string, value: unknown) => {
+      if (field === 'petId' && value === 123) return 404;
+      if (value === 'x' && ['imageBase64', 'title', 'description'].includes(field)) return 201;
+      if (route === '/medical-records' && field === 'imageBase64' && (value === null || value === '')) return 201;
+      return 400;
+    };
+    const matrix = fieldsByRoute.flatMap(([route, fields]) => fields.flatMap((field) => values.map((value) => [route, field, value] as const)));
+
+    it.each(matrix)('%s never answers 500 when %s is %p (AC8)', async (route, field, value) => {
+      const valid = route === '/pet-images' ? mobileImage(a1.id) : mobileRecord(a1.id);
+      const res = await post(route, { ...valid, [field]: value });
+
+      expect(res.status).toBe(expectedStatus(route, field, value));
+    });
+
+    it.each([
+      ['/pet-images', []],
+      ['/pet-images', [{ petId: 1, imageBase64: 'aW1n' }]],
+      ['/medical-records', []],
+      ['/medical-records', [{ petId: 1, title: 'Rabies', type: 'VACCINE', description: 'Yearly', date: '2024-05-01' }]],
+    ])('%s returns 400 for the array body %p (AC8)', async (route, body) => {
+      const res = await post(route, body).expect(400);
+
+      expect((res.body as { message: string }).message).toMatch(/^Validation failed \(/);
+      expectNoDatabaseCall();
     });
   });
 });

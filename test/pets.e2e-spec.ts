@@ -145,8 +145,8 @@ describe('Pets ownership (e2e)', () => {
       expect(notOwned.body).toEqual({ message: 'Pet not found', error: 'Not Found', statusCode: 404 });
     });
 
-    it('returns 400 for a non-numeric id (AC4)', async () => {
-      const res = await request(server()).get('/pets/abc').set('Authorization', `Bearer ${tokenA}`).expect(400);
+    it.each(['abc', '1e3', '0x10', '%205'])('returns 400 for the non-numeric id %s (AC4)', async (id) => {
+      const res = await request(server()).get(`/pets/${id}`).set('Authorization', `Bearer ${tokenA}`).expect(400);
 
       expect(res.body).toEqual({ message: 'Validation failed (numeric string is expected)', error: 'Bad Request', statusCode: 400 });
     });
@@ -218,6 +218,114 @@ describe('Pets ownership (e2e)', () => {
       expect(store.prisma.pet.findMany).not.toHaveBeenCalled();
       expect(store.prisma.pet.findFirst).not.toHaveBeenCalled();
       expect(store.prisma.pet.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('body validation (PPA-003)', () => {
+    const badRequest = (message: string) => ({ message: `Validation failed (${message})`, error: 'Bad Request', statusCode: 400 });
+    // The exact payload the mobile app sends, including the userId the API ignores.
+    const mobilePet = {
+      name: 'Rex',
+      birthDate: '2023-01-01T00:00:00',
+      location: 'Salta',
+      gender: 'MALE',
+      breed: 'Mix',
+      description: 'Good boy',
+      type: 'DOG',
+      userId: 2,
+    };
+    const postPet = (body: unknown, token = tokenA) =>
+      request(server())
+        .post('/pets')
+        .set('Authorization', `Bearer ${token}`)
+        .send(body as object);
+    const fields = ['name', 'description', 'type', 'breed', 'birthDate', 'gender', 'location'] as const;
+    const freeText = ['name', 'description', 'breed', 'location'];
+    const expectNoWrite = () => {
+      expect(store.prisma.pet.create).not.toHaveBeenCalled();
+      expect(store.rows).toHaveLength(3);
+    };
+
+    it('accepts the mobile payload and takes the owner from the token (AC1)', async () => {
+      const res = await postPet(mobilePet).expect(201);
+
+      expect(res.body).toMatchObject({ name: 'Rex', userId: 1, type: 'DOG', gender: 'MALE', birthDate: new Date(mobilePet.birthDate).toISOString() });
+    });
+
+    it('strips unknown keys before they reach the service or the response (AC2)', async () => {
+      const extras = { userId: 2, id: 424242, createdAt: '2000-01-01T00:00:00Z', pet: { connect: { id: b1.id } }, isDefault: true, foo: 'bar' };
+      const res = await postPet({ ...mobilePet, ...extras }).expect(201);
+
+      const data = store.prisma.pet.create.mock.calls[0][0].data;
+      for (const key of ['id', 'createdAt', 'pet', 'isDefault', 'foo']) {
+        expect(data).not.toHaveProperty(key);
+      }
+      for (const key of ['pet', 'isDefault', 'foo']) {
+        expect(res.body).not.toHaveProperty(key);
+      }
+      expect(data.userId).toBe(1);
+      expect((res.body as PetRow).id).not.toBe(424242);
+    });
+
+    const oneRuleBroken: [string, Record<string, unknown>, string][] = [
+      ...fields.flatMap((field) => [
+        [`missing ${field}`, { [field]: undefined }, `${field} is required`] as [string, Record<string, unknown>, string],
+        [`null ${field}`, { [field]: null }, `${field} is required`] as [string, Record<string, unknown>, string],
+        [`empty ${field}`, { [field]: '' }, `${field} is required`] as [string, Record<string, unknown>, string],
+        [`numeric ${field}`, { [field]: 123 }, `${field} must be a string`] as [string, Record<string, unknown>, string],
+      ]),
+      ['unknown type', { type: 'LIZARD' }, 'type must be one of: DOG, CAT, BIRD, REPTILE, FISH, RODENT, HORSE, COW, SHEEP, GOAT, PIG'],
+      ['unknown gender', { gender: 'OTHER' }, 'gender must be one of: MALE, FEMALE'],
+      ['unparseable birthDate', { birthDate: 'not-a-date' }, 'birthDate must be an ISO 8601 date'],
+      ['day-first birthDate', { birthDate: '31/12/2020' }, 'birthDate must be an ISO 8601 date'],
+      ['week birthDate', { birthDate: '2023-W01' }, 'birthDate must be an ISO 8601 date'],
+      ['basic-format birthDate', { birthDate: '20230101' }, 'birthDate must be an ISO 8601 date'],
+      ['impossible birthDate', { birthDate: '2023-02-30' }, 'birthDate must be an ISO 8601 date'],
+    ];
+
+    it.each(oneRuleBroken)('returns a single-message 400 for a %s and writes nothing (AC3)', async (_label, change, message) => {
+      const res = await postPet({ ...mobilePet, ...change }).expect(400);
+
+      expect(res.body).toEqual(badRequest(message));
+      expectNoWrite();
+    });
+
+    it('lists every invalid field in dto order (AC4)', async () => {
+      const res = await postPet({ name: 'Rex' }).expect(400);
+
+      expect(res.body).toEqual(
+        badRequest('description is required; type is required; breed is required; birthDate is required; gender is required; location is required'),
+      );
+      expectNoWrite();
+    });
+
+    it('reports one message per field when several fields have the wrong type or value (AC4)', async () => {
+      const res = await postPet({ ...mobilePet, name: 123, birthDate: '31/12/2020' }).expect(400);
+
+      expect(res.body).toEqual(badRequest('name must be a string; birthDate must be an ISO 8601 date'));
+    });
+
+    it('returns 401 for an invalid body without a token (AC6)', async () => {
+      const res = await request(server()).post('/pets').send({}).expect(401);
+
+      expect(res.body).toEqual({ message: 'Unauthorized', statusCode: 401 });
+      expectNoWrite();
+    });
+
+    const values: unknown[] = [123, null, true, {}, [], 'x', ''];
+    const matrix = fields.flatMap((field) => values.map((value) => [field, value] as const));
+
+    it.each(matrix)('never answers 500 when %s is %p (AC8)', async (field, value) => {
+      const res = await postPet({ ...mobilePet, [field]: value });
+
+      expect(res.status).toBe(value === 'x' && freeText.includes(field) ? 201 : 400);
+    });
+
+    it.each([[[]], [[{ name: 'Rex' }]]])('returns 400 for the array body %p (AC8)', async (body) => {
+      const res = await postPet(body).expect(400);
+
+      expect((res.body as { message: string }).message).toMatch(/^Validation failed \(/);
+      expectNoWrite();
     });
   });
 });
