@@ -7,9 +7,9 @@ import { loadEnvFile } from './shared/config/load-env-file';
 
 async function bootstrap() {
   // Validate before building the app, so a bad configuration stops here with one clear message.
-  loadEnvFile();
   let config: AppConfig;
   try {
+    loadEnvFile();
     config = loadAppConfig(process.env);
   } catch (error) {
     if (error instanceof ConfigValidationError) {

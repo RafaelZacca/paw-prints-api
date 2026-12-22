@@ -1,8 +1,9 @@
 import { spawnSync } from 'child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { loadEnvFile } from './load-env-file';
+import { ConfigValidationError } from './app-config';
 
 /**
  * process.loadEnvFile writes to the real process environment, which Jest does not expose to the test sandbox,
@@ -54,6 +55,16 @@ describe('loadEnvFile', () => {
   it('should do nothing when the file does not exist', () => {
     expect(() => loadEnvFile(join(dir, 'missing.env'))).not.toThrow();
     expect(loadInChildProcess(join(dir, 'missing.env'), { SPEC_A: 'from-shell' })).toEqual({ SPEC_A: 'from-shell', SPEC_B: null, SPEC_C: null });
+  });
+
+  // Permissions do not restrict root, so the case only runs as a regular user.
+  const itAsRegularUser = process.getuid?.() === 0 ? it.skip : it;
+
+  itAsRegularUser('should fail, naming the file but no value, when the file exists but cannot be read', () => {
+    const path = writeEnv('SPEC_A=unreadable-value\n');
+    chmodSync(path, 0o000);
+
+    expect(() => loadEnvFile(path)).toThrow(new ConfigValidationError([`${path} exists but could not be read`]));
   });
 
   it('should rethrow any other error', () => {
