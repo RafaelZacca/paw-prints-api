@@ -246,6 +246,12 @@ describe('Pets ownership (e2e)', () => {
       expect(store.prisma.pet.create).not.toHaveBeenCalled();
       expect(store.rows).toHaveLength(3);
     };
+    let serviceSpy: jest.SpyInstance | undefined;
+
+    afterEach(() => {
+      serviceSpy?.mockRestore();
+      serviceSpy = undefined;
+    });
 
     it('accepts the mobile payload and takes the owner from the token (AC1)', async () => {
       const res = await postPet(mobilePet).expect(201);
@@ -255,10 +261,11 @@ describe('Pets ownership (e2e)', () => {
 
     it('strips unknown keys before they reach the service or the response (AC2)', async () => {
       const extras = { userId: 2, id: 424242, createdAt: '2000-01-01T00:00:00Z', pet: { connect: { id: b1.id } }, isDefault: true, foo: 'bar' };
-      const create = jest.spyOn(app.get(PetsService), 'create');
+      const create = (serviceSpy = jest.spyOn(app.get(PetsService), 'create'));
       const res = await postPet({ ...mobilePet, ...extras }).expect(201);
 
       // The dto the service receives holds only the declared fields, whatever the service copies afterwards.
+      expect(create).toHaveBeenCalledTimes(1);
       expect(Object.keys(create.mock.calls[0][0]).sort()).toEqual([...fields].sort());
 
       const data = store.prisma.pet.create.mock.calls[0][0].data;
