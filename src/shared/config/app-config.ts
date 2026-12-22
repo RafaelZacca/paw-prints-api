@@ -81,6 +81,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv): AppConfig {
   if (!validPlatform) {
     problems.push(`PLATFORM must be one of: ${PLATFORMS.join(', ')}`);
   }
+  // `!validPlatform` is already covered by `problems`; it is repeated so TypeScript narrows `platform` to Platform below.
   if (problems.length > 0 || !validPlatform) {
     throw new ConfigValidationError(problems);
   }
