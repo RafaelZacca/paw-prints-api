@@ -309,7 +309,7 @@ describe('Pets ownership (e2e)', () => {
       ['basic-offset birthDate', { birthDate: '2023-01-01T10:00:00+0300' }, 'birthDate must be an ISO 8601 date'],
     ];
 
-    it.each(oneRuleBroken)('returns a single-message 400 for a %s and writes nothing (AC3)', async (_label, change, message) => {
+    it.each(oneRuleBroken)('returns a single-message 400 for one broken rule (%s) and writes nothing (AC3)', async (_label, change, message) => {
       const res = await postPet({ ...mobilePet, ...change }).expect(400);
 
       expect(res.body).toEqual(badRequest(message));

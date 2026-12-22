@@ -200,7 +200,7 @@ describe('Pet images and medical records ownership (e2e)', () => {
     ];
     const cases = routes.flatMap(([route, body]) => invalid.map(([label, petId, message]) => [route, label, body(petId), message] as const));
 
-    it.each(cases)('%s returns 400 for a %s petId and never touches the database', async (route, _label, body, message) => {
+    it.each(cases)('%s returns 400 for an invalid petId (%s) and never touches the database', async (route, _label, body, message) => {
       const res = await request(server()).post(route).set('Authorization', `Bearer ${tokenA}`).send(body).expect(400);
 
       expect(res.body).toEqual({ message, error: 'Bad Request', statusCode: 400 });
@@ -412,13 +412,16 @@ describe('Pet images and medical records ownership (e2e)', () => {
       ['/pet-images', 'imageBase64 that is only a NUL character', { imageBase64: '\u0000' }, 'imageBase64 contains invalid characters'],
     ];
 
-    it.each(oneRuleBroken)('%s returns a single-message 400 for a %s and never touches the database (AC3, AC6)', async (route, _label, change, message) => {
-      const valid = route === '/pet-images' ? mobileImage(a1.id) : mobileRecord(a1.id);
-      const res = await post(route, { ...valid, ...change }).expect(400);
+    it.each(oneRuleBroken)(
+      '%s returns a single-message 400 for one broken rule (%s) and never touches the database (AC3, AC6)',
+      async (route, _label, change, message) => {
+        const valid = route === '/pet-images' ? mobileImage(a1.id) : mobileRecord(a1.id);
+        const res = await post(route, { ...valid, ...change }).expect(400);
 
-      expect(res.body).toEqual(badRequest(message));
-      expectNoDatabaseCall();
-    });
+        expect(res.body).toEqual(badRequest(message));
+        expectNoDatabaseCall();
+      },
+    );
 
     it.each([
       ['9999-12-31T23:59:59Z', '9999-12-31T23:59:59.000Z'],
