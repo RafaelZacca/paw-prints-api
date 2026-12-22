@@ -1,4 +1,4 @@
-import { ConfigValidationError, loadAppConfig, readJwtSecret } from './app-config';
+import { ConfigValidationError, isPlatform, loadAppConfig, readJwtSecret } from './app-config';
 
 const validEnv = (): NodeJS.ProcessEnv => ({
   DATABASE_URL: 'postgresql://user:db-password-value@localhost:5432/db',
@@ -33,7 +33,7 @@ describe('loadAppConfig', () => {
         callbackUrl: 'http://api.example.test/auth/google/callback',
       },
       platform: 'web',
-      loginRedirectUrl: 'http://web.example.test',
+      loginRedirectUrls: { web: 'http://web.example.test', mobile: 'pawprints-app' },
     });
   });
 
@@ -73,21 +73,31 @@ describe('loadAppConfig', () => {
       const config = loadAppConfig({ ...validEnv(), PLATFORM: value });
 
       expect(config.platform).toBe('web');
-      expect(config.loginRedirectUrl).toBe('http://web.example.test');
+      expect(config.loginRedirectUrls.web).toBe('http://web.example.test');
     });
 
-    it('should use the web redirect URL for web', () => {
-      const config = loadAppConfig({ ...validEnv(), PLATFORM: 'web' });
+    it.each(['web', 'mobile'] as const)('should use %s as the default platform and keep both redirect URLs', (platform) => {
+      const config = loadAppConfig({ ...validEnv(), PLATFORM: platform });
 
-      expect(config.platform).toBe('web');
-      expect(config.loginRedirectUrl).toBe('http://web.example.test');
+      expect(config.platform).toBe(platform);
+      expect(config.loginRedirectUrls).toEqual({ web: 'http://web.example.test', mobile: 'pawprints-app' });
     });
 
-    it('should use the mobile redirect URL for mobile', () => {
-      const config = loadAppConfig({ ...validEnv(), PLATFORM: 'mobile' });
+    it.each([
+      ['unset', undefined],
+      ['empty', ''],
+      ['whitespace-only', '   '],
+    ])('should leave mobile out, without an error, when PLATFORM is web and MOBILE_REDIRECT_URL is %s', (_label, value) => {
+      const config = loadAppConfig({ ...validEnv(), PLATFORM: 'web', MOBILE_REDIRECT_URL: value });
 
-      expect(config.platform).toBe('mobile');
-      expect(config.loginRedirectUrl).toBe('pawprints-app');
+      expect(config.loginRedirectUrls).toEqual({ web: 'http://web.example.test' });
+    });
+
+    it('should leave web out, without an error, when PLATFORM is mobile and WEB_REDIRECT_URL is unset', () => {
+      const env: NodeJS.ProcessEnv = { ...validEnv(), PLATFORM: 'mobile' };
+      delete env.WEB_REDIRECT_URL;
+
+      expect(loadAppConfig(env).loginRedirectUrls).toEqual({ mobile: 'pawprints-app' });
     });
 
     it('should accept a platform surrounded by whitespace', () => {
@@ -167,6 +177,28 @@ describe('loadAppConfig', () => {
 
     expect(config.jwtSecret).toBe(' padded-secret ');
     expect(config.google.callbackUrl).toBe('http://api.example.test /auth/google/callback');
+  });
+
+  it('should return redirect URLs as given, without trimming them', () => {
+    const config = loadAppConfig({ ...validEnv(), WEB_REDIRECT_URL: ' http://web.example.test ', MOBILE_REDIRECT_URL: 'pawprints-app ' });
+
+    expect(config.loginRedirectUrls).toEqual({ web: ' http://web.example.test ', mobile: 'pawprints-app ' });
+  });
+});
+
+describe('isPlatform', () => {
+  it.each(['web', 'mobile'])('should accept %s', (value) => {
+    expect(isPlatform(value)).toBe(true);
+  });
+
+  it.each([
+    ['MOBILE', 'MOBILE'],
+    ['a trailing space', 'mobile '],
+    ['an empty string', ''],
+    ['an array', ['web']],
+    ['undefined', undefined],
+  ])('should reject %s', (_label, value) => {
+    expect(isPlatform(value)).toBe(false);
   });
 });
 

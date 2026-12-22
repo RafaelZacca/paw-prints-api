@@ -12,9 +12,13 @@ export interface AppConfig {
     clientSecret: string;
     callbackUrl: string;
   };
+  /** Default platform, used when a sign-in request does not name one (PLATFORM, default web). */
   platform: Platform;
-  /** WEB_REDIRECT_URL or MOBILE_REDIRECT_URL, depending on the platform. */
-  loginRedirectUrl: string;
+  /**
+   * Login redirect base per platform (WEB_REDIRECT_URL, MOBILE_REDIRECT_URL).
+   * Only platforms whose variable is set are present; the default platform always is.
+   */
+  loginRedirectUrls: Partial<Record<Platform, string>>;
 }
 
 const DEFAULT_PORT = '3000';
@@ -41,8 +45,9 @@ function missingProblem(names: string[]): string {
   return `missing required environment variables: ${names.join(', ')}`;
 }
 
-function isPlatform(value: string): value is Platform {
-  return (PLATFORMS as readonly string[]).includes(value);
+/** Exact, case-sensitive match against PLATFORMS. Values are not trimmed. */
+export function isPlatform(value: unknown): value is Platform {
+  return typeof value === 'string' && (PLATFORMS as readonly string[]).includes(value);
 }
 
 /**
@@ -86,6 +91,15 @@ export function loadAppConfig(env: NodeJS.ProcessEnv): AppConfig {
     throw new ConfigValidationError(problems);
   }
 
+  // The default platform's URL is required above; any other platform is enabled only when its variable is set.
+  const loginRedirectUrls: Partial<Record<Platform, string>> = {};
+  for (const candidate of PLATFORMS) {
+    const url = env[REDIRECT_VARIABLE[candidate]];
+    if (isSet(url)) {
+      loginRedirectUrls[candidate] = url;
+    }
+  }
+
   const port = env.PORT?.trim();
   return {
     port: port ? port : DEFAULT_PORT,
@@ -96,6 +110,6 @@ export function loadAppConfig(env: NodeJS.ProcessEnv): AppConfig {
       callbackUrl: `${env.API_URL}/auth/google/callback`,
     },
     platform,
-    loginRedirectUrl: env[REDIRECT_VARIABLE[platform]] as string,
+    loginRedirectUrls,
   };
 }
