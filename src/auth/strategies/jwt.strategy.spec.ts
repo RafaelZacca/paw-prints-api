@@ -12,7 +12,12 @@ describe('JwtStrategy', () => {
   });
 
   afterEach(() => {
-    process.env.JWT_SECRET = originalSecret;
+    // Assigning undefined to process.env stores the string "undefined", so an unset variable is deleted instead.
+    if (originalSecret === undefined) {
+      delete process.env.JWT_SECRET;
+    } else {
+      process.env.JWT_SECRET = originalSecret;
+    }
   });
 
   it.each([
