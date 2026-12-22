@@ -48,7 +48,29 @@ Copy the template to `.env` at the root of the project:
 cp .env.example .env
 ```
 
-`.env.example` documents every variable and ships working local development defaults: database credentials, a `localhost` `DATABASE_URL`, a local-only `JWT_SECRET`, and placeholder Google credentials. Set `PLATFORM` to `mobile` or `web` to choose where the Google login redirects. Never use these defaults in production.
+`.env.example` documents every variable and ships working local development defaults: database credentials, a `localhost` `DATABASE_URL`, a local-only `JWT_SECRET`, and placeholder Google credentials. Never use these defaults in production.
+
+| Variable | Required | Notes |
+|---|---|---|
+| `DATABASE_URL` | Yes | PostgreSQL connection string used by Prisma. |
+| `JWT_SECRET` | Yes | Secret used to sign and verify the API's JWTs. |
+| `GOOGLE_CLIENT_ID` | Yes | Google OAuth client ID. |
+| `GOOGLE_CLIENT_SECRET` | Yes | Google OAuth client secret. |
+| `API_URL` | Yes | Public base URL of the API. The Google callback is `${API_URL}/auth/google/callback`. |
+| `WEB_REDIRECT_URL` | When `PLATFORM` is `web` | Where a web login lands: `${WEB_REDIRECT_URL}/auth/callback?token=…`. |
+| `MOBILE_REDIRECT_URL` | When `PLATFORM` is `mobile` | Deep-link scheme for a mobile login: `${MOBILE_REDIRECT_URL}://callback?token=…`. |
+| `PLATFORM` | No (default `web`) | `web` or `mobile`. Chooses where the Google login redirects, and which redirect variable is required. Any other value is rejected. |
+| `PORT` | No (default `3000`) | Port the API listens on. |
+
+`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` and `POSTGRES_PORT` are used by Docker Compose only.
+
+**Where the values come from.** When started from the project root, the API loads `.env` if it exists. A variable that is already set in the environment (even to an empty value) wins over the one in `.env`. A missing `.env` is fine when the variables come from the environment, as they do in Docker.
+
+**Fail fast.** The API checks its configuration before it starts. An unset, empty or whitespace-only required variable, or an unknown `PLATFORM`, stops the process with exit code 1 and one message that names every problem, never their values:
+
+```text
+ERROR [Config] Invalid configuration: missing required environment variables: JWT_SECRET, GOOGLE_CLIENT_ID; PLATFORM must be one of: web, mobile
+```
 
 ### 4. Run Prisma Migrations
 
@@ -139,8 +161,11 @@ The server runs by default at http://localhost:3000.
 ## 🧪 Running Tests
 
 ```bash
-npm run test
+npm test             # unit tests
+npm run test:e2e     # end-to-end tests (HTTP requests against the Nest app)
 ```
+
+Neither suite needs a `.env` file, Google credentials or a database. The unit tests stub their dependencies. The e2e suite stubs the database and uses its own fixed, fake configuration from `test/setup-e2e-env.ts`, which overrides anything set in the shell or in `.env`, so it gives the same result on every machine.
 
 ## 📦 API Endpoints
 
