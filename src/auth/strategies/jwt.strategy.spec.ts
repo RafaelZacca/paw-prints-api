@@ -1,14 +1,17 @@
 import { UnauthorizedException } from '@nestjs/common';
 import { JwtStrategy } from './jwt.strategy';
 import { ConfigValidationError } from '../../shared/config/app-config';
+import { PrismaService } from '../../shared/prisma/prisma.service';
 
 describe('JwtStrategy', () => {
   let strategy: JwtStrategy;
+  let prisma: { user: { findUnique: jest.Mock } };
   const originalSecret = process.env.JWT_SECRET;
 
   beforeEach(() => {
     process.env.JWT_SECRET = 'unit-secret';
-    strategy = new JwtStrategy();
+    prisma = { user: { findUnique: jest.fn().mockResolvedValue({ id: 1, email: 'a@test.dev' }) } };
+    strategy = new JwtStrategy(prisma as unknown as PrismaService);
   });
 
   afterEach(() => {
@@ -31,11 +34,16 @@ describe('JwtStrategy', () => {
       process.env.JWT_SECRET = value;
     }
 
-    expect(() => new JwtStrategy()).toThrow(new ConfigValidationError(['missing required environment variables: JWT_SECRET']));
+    expect(() => new JwtStrategy(prisma as unknown as PrismaService)).toThrow(
+      new ConfigValidationError(['missing required environment variables: JWT_SECRET']),
+    );
   });
 
-  it('should return userId and email for a valid payload', () => {
-    expect(strategy.validate({ userId: 1, email: 'a@test.dev', iat: 1 })).toEqual({ userId: 1, email: 'a@test.dev' });
+  it('should return userId and email for an existing account, after one lookup by id', async () => {
+    await expect(strategy.validate({ userId: 1, email: 'a@test.dev', iat: 1 })).resolves.toEqual({ userId: 1, email: 'a@test.dev' });
+
+    expect(prisma.user.findUnique).toHaveBeenCalledTimes(1);
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { id: 1 }, select: { id: true, email: true } });
   });
 
   it.each([
@@ -45,8 +53,38 @@ describe('JwtStrategy', () => {
     ['non-integer userId', { userId: 1.5, email: 'a@test.dev' }],
     ['zero userId', { userId: 0, email: 'a@test.dev' }],
     ['negative userId', { userId: -1, email: 'a@test.dev' }],
+    ['missing email', { userId: 1 }],
+    ['non-string email', { userId: 1, email: 42 }],
     ['undefined payload', undefined],
-  ])('should reject a payload with %s', (_label, payload) => {
-    expect(() => strategy.validate(payload)).toThrow(UnauthorizedException);
+  ])('should reject a payload with %s, without a lookup', async (_label, payload) => {
+    await expect(strategy.validate(payload)).rejects.toThrow(UnauthorizedException);
+
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('should reject a token whose account no longer exists', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+
+    await expect(strategy.validate({ userId: 1, email: 'a@test.dev' })).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('should reject a token whose id now belongs to another account', async () => {
+    prisma.user.findUnique.mockResolvedValue({ id: 1, email: 'someone-else@test.dev' });
+
+    await expect(strategy.validate({ userId: 1, email: 'a@test.dev' })).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('should compare the email exactly, case included', async () => {
+    await expect(strategy.validate({ userId: 1, email: 'A@test.dev' })).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('should let a failed lookup through unchanged instead of answering 401', async () => {
+    const err = new Error("Can't reach database server");
+    prisma.user.findUnique.mockRejectedValue(err);
+
+    const result = strategy.validate({ userId: 1, email: 'a@test.dev' });
+
+    await expect(result).rejects.toBe(err);
+    await expect(result).rejects.not.toBeInstanceOf(UnauthorizedException);
   });
 });
