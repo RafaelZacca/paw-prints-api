@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { CreateUserDto } from './dto/create-user.dto';
+import { UserProfileDto } from './dto/user-profile.dto';
 import { PrismaService } from '../shared/prisma/prisma.service';
 import { User } from './entities/user.entity';
 
@@ -29,14 +30,24 @@ export class UsersService {
     return { ...user, petQuantity: 0 };
   }
 
-  async findOne(id: number): Promise<User | null> {
+  async findOne(id: number): Promise<UserProfileDto> {
     const user = await this.prisma.user.findUnique({
       where: { id },
-      include: {
-        pets: true,
-      },
+      // Only the profile columns and a count: the pet rows are never loaded.
+      select: { id: true, name: true, email: true, image: true, createdAt: true, _count: { select: { pets: true } } },
     });
-
-    return user ? { ...user, petQuantity: user.pets?.length || 0 } : null;
+    // The token check found the account, but it was deleted before this query: answer as for any missing account.
+    if (!user) {
+      throw new UnauthorizedException();
+    }
+    // Copied one by one, so nothing else on the row reaches the response.
+    return new UserProfileDto({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      image: user.image,
+      createdAt: user.createdAt,
+      petQuantity: user._count.pets,
+    });
   }
 }
