@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import * as request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
@@ -36,5 +37,12 @@ describe('AppController (e2e)', () => {
     expect(location).toMatch(/^https:\/\/accounts\.google\.com\//);
     expect(location).toContain('client_id=e2e-test-google-client-id');
     expect(location).toContain('redirect_uri=http%3A%2F%2Fapi.e2e.test%2Fauth%2Fgoogle%2Fcallback');
+  });
+
+  it('signs JWTs with the configured JWT_SECRET, the one JwtStrategy verifies with', () => {
+    const token = app.get(JwtService).sign({ userId: 1, email: 'a@e2e.test' });
+
+    expect(new JwtService({ secret: process.env.JWT_SECRET }).verify(token)).toMatchObject({ userId: 1, email: 'a@e2e.test' });
+    expect(() => new JwtService({ secret: 'some-other-secret' }).verify(token)).toThrow();
   });
 });
