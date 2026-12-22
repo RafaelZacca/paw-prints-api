@@ -7,7 +7,6 @@ import { UsersModule } from '../users/users.module';
 import { GoogleStrategy } from './strategies/google.strategy';
 import { SignInStateService } from './sign-in-state.service';
 import { APP_CONFIG, AppConfig } from '../shared/config/app-config';
-import { PrismaService } from '../shared/prisma/prisma.service';
 
 @Module({
   imports: [
@@ -20,7 +19,7 @@ import { PrismaService } from '../shared/prisma/prisma.service';
     }),
     UsersModule,
   ],
-  providers: [AuthService, JwtStrategy, GoogleStrategy, SignInStateService, PrismaService],
+  providers: [AuthService, JwtStrategy, GoogleStrategy, SignInStateService],
   controllers: [AuthController],
 })
 export class AuthModule {}
