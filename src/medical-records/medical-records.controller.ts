@@ -1,4 +1,4 @@
-import { Controller, Post, Body, UseGuards } from '@nestjs/common';
+import { Controller, Post, Body, UseGuards, Request } from '@nestjs/common';
 import { MedicalRecordsService } from './medical-records.service';
 import { CreateMedicalRecordDto } from './dto/create-medical-record.dto';
 import { AuthGuard } from '@nestjs/passport';
@@ -9,7 +9,7 @@ export class MedicalRecordsController {
 
   @UseGuards(AuthGuard('jwt'))
   @Post()
-  create(@Body() createMedicalRecordDto: CreateMedicalRecordDto) {
-    return this.medicalRecordsService.create(createMedicalRecordDto);
+  create(@Body() createMedicalRecordDto: CreateMedicalRecordDto, @Request() req: any) {
+    return this.medicalRecordsService.create(createMedicalRecordDto, createMedicalRecordDto.petId, req.user.userId as number);
   }
 }

@@ -1,4 +1,4 @@
-import { Controller, Post, Body, UseGuards } from '@nestjs/common';
+import { Controller, Post, Body, UseGuards, Request } from '@nestjs/common';
 import { PetImagesService } from './pet-images.service';
 import { CreatePetImageDto } from './dto/create-pet-image.dto';
 import { AuthGuard } from '@nestjs/passport';
@@ -9,7 +9,7 @@ export class PetImagesController {
 
   @UseGuards(AuthGuard('jwt'))
   @Post()
-  create(@Body() createPetImageDto: CreatePetImageDto) {
-    return this.petImagesService.create(createPetImageDto);
+  create(@Body() createPetImageDto: CreatePetImageDto, @Request() req: any) {
+    return this.petImagesService.create(createPetImageDto, createPetImageDto.petId, req.user.userId as number);
   }
 }

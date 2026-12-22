@@ -4,8 +4,10 @@ import { JwtService } from '@nestjs/jwt';
 import * as request from 'supertest';
 import { App } from 'supertest/types';
 import { PetsModule } from './../src/pets/pets.module';
+import { PetsService } from './../src/pets/pets.service';
 import { JwtStrategy } from './../src/auth/strategies/jwt.strategy';
 import { PrismaService } from './../src/shared/prisma/prisma.service';
+import { applyGlobalValidation } from './../src/shared/validation/global-validation';
 
 const JWT_SECRET = 'e2e-secret';
 
@@ -102,6 +104,7 @@ describe('Pets ownership (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
+    applyGlobalValidation(app);
     await app.init();
     // Listen once on a fixed loopback address so supertest reuses this server. Without it, supertest opens a new
     // random port per request, which occasionally collided with another local listener (flaky "Parse Error").
@@ -152,8 +155,8 @@ describe('Pets ownership (e2e)', () => {
       expect(notOwned.body).toEqual({ message: 'Pet not found', error: 'Not Found', statusCode: 404 });
     });
 
-    it('returns 400 for a non-numeric id (AC4)', async () => {
-      const res = await request(server()).get('/pets/abc').set('Authorization', `Bearer ${tokenA}`).expect(400);
+    it.each(['abc', '1e3', '0x10', '%205'])('returns 400 for the non-numeric id %s (AC4)', async (id) => {
+      const res = await request(server()).get(`/pets/${id}`).set('Authorization', `Bearer ${tokenA}`).expect(400);
 
       expect(res.body).toEqual({ message: 'Validation failed (numeric string is expected)', error: 'Bad Request', statusCode: 400 });
     });
@@ -225,6 +228,169 @@ describe('Pets ownership (e2e)', () => {
       expect(store.prisma.pet.findMany).not.toHaveBeenCalled();
       expect(store.prisma.pet.findFirst).not.toHaveBeenCalled();
       expect(store.prisma.pet.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('body validation (PPA-003)', () => {
+    const badRequest = (message: string) => ({ message: `Validation failed (${message})`, error: 'Bad Request', statusCode: 400 });
+    // The exact payload the mobile app sends, including the userId the API ignores.
+    const mobilePet = {
+      name: 'Rex',
+      birthDate: '2023-01-01T00:00:00',
+      location: 'Salta',
+      gender: 'MALE',
+      breed: 'Mix',
+      description: 'Good boy',
+      type: 'DOG',
+      userId: 2,
+    };
+    const postPet = (body: unknown, token = tokenA) =>
+      request(server())
+        .post('/pets')
+        .set('Authorization', `Bearer ${token}`)
+        .send(body as object);
+    const fields = ['name', 'description', 'type', 'breed', 'birthDate', 'gender', 'location'] as const;
+    const freeText = ['name', 'description', 'breed', 'location'];
+    const expectNoWrite = () => {
+      expect(store.prisma.pet.create).not.toHaveBeenCalled();
+      expect(store.rows).toHaveLength(3);
+    };
+    let serviceSpy: jest.SpyInstance | undefined;
+
+    afterEach(() => {
+      serviceSpy?.mockRestore();
+      serviceSpy = undefined;
+    });
+
+    it('accepts the mobile payload and takes the owner from the token (AC1)', async () => {
+      const res = await postPet(mobilePet).expect(201);
+
+      expect(res.body).toMatchObject({ name: 'Rex', userId: 1, type: 'DOG', gender: 'MALE', birthDate: new Date(mobilePet.birthDate).toISOString() });
+    });
+
+    it('strips unknown keys before they reach the service or the response (AC2)', async () => {
+      const extras = { userId: 2, id: 424242, createdAt: '2000-01-01T00:00:00Z', pet: { connect: { id: b1.id } }, isDefault: true, foo: 'bar' };
+      const create = (serviceSpy = jest.spyOn(app.get(PetsService), 'create'));
+      const res = await postPet({ ...mobilePet, ...extras }).expect(201);
+
+      // The dto the service receives holds only the declared fields, whatever the service copies afterwards.
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(Object.keys(create.mock.calls[0][0]).sort()).toEqual([...fields].sort());
+
+      const data = store.prisma.pet.create.mock.calls[0][0].data;
+      for (const key of ['id', 'createdAt', 'pet', 'isDefault', 'foo']) {
+        expect(data).not.toHaveProperty(key);
+      }
+      for (const key of ['pet', 'isDefault', 'foo']) {
+        expect(res.body).not.toHaveProperty(key);
+      }
+      expect(data.userId).toBe(1);
+      expect((res.body as PetRow).id).not.toBe(424242);
+    });
+
+    const oneRuleBroken: [string, Record<string, unknown>, string][] = [
+      ...fields.flatMap((field) => [
+        [`missing ${field}`, { [field]: undefined }, `${field} is required`] as [string, Record<string, unknown>, string],
+        [`null ${field}`, { [field]: null }, `${field} is required`] as [string, Record<string, unknown>, string],
+        [`empty ${field}`, { [field]: '' }, `${field} is required`] as [string, Record<string, unknown>, string],
+        [`numeric ${field}`, { [field]: 123 }, `${field} must be a string`] as [string, Record<string, unknown>, string],
+        [`${field} with a NUL character`, { [field]: 'a\u0000b' }, `${field} contains invalid characters`] as [string, Record<string, unknown>, string],
+        [`${field} with an unpaired surrogate`, { [field]: '\ud800' }, `${field} contains invalid characters`] as [string, Record<string, unknown>, string],
+      ]),
+      ['unknown type', { type: 'LIZARD' }, 'type must be one of: DOG, CAT, BIRD, REPTILE, FISH, RODENT, HORSE, COW, SHEEP, GOAT, PIG'],
+      ['unknown gender', { gender: 'OTHER' }, 'gender must be one of: MALE, FEMALE'],
+      ['unparseable birthDate', { birthDate: 'not-a-date' }, 'birthDate must be an ISO 8601 date'],
+      ['day-first birthDate', { birthDate: '31/12/2020' }, 'birthDate must be an ISO 8601 date'],
+      ['week birthDate', { birthDate: '2023-W01' }, 'birthDate must be an ISO 8601 date'],
+      ['basic-format birthDate', { birthDate: '20230101' }, 'birthDate must be an ISO 8601 date'],
+      ['impossible birthDate', { birthDate: '2023-02-30' }, 'birthDate must be an ISO 8601 date'],
+      ['impossible birthDate before year 0100', { birthDate: '0050-02-30' }, 'birthDate must be an ISO 8601 date'],
+      ['non-leap-year birthDate in year 0100', { birthDate: '0100-02-29' }, 'birthDate must be an ISO 8601 date'],
+      ['birthDate after year 9999 in UTC', { birthDate: '9999-12-31T23:00:00-01:00' }, 'birthDate must be an ISO 8601 date'],
+      ['birthDate before year 0000 in UTC', { birthDate: '0000-01-01T00:00:00+14:00' }, 'birthDate must be an ISO 8601 date'],
+      ['signed-year birthDate', { birthDate: '-2023-01-01' }, 'birthDate must be an ISO 8601 date'],
+      ['plus-signed-year birthDate', { birthDate: '+2023-01-01' }, 'birthDate must be an ISO 8601 date'],
+      ['signed four-digit year birthDate', { birthDate: '-1000-01-01' }, 'birthDate must be an ISO 8601 date'],
+      ['ordinal birthDate', { birthDate: '0000-001' }, 'birthDate must be an ISO 8601 date'],
+      ['year-month birthDate', { birthDate: '9999-12' }, 'birthDate must be an ISO 8601 date'],
+      ['hour-24 birthDate', { birthDate: '2023-01-01T24:00' }, 'birthDate must be an ISO 8601 date'],
+      ['four-digit-fraction birthDate', { birthDate: '2023-01-01T10:00:00.1234Z' }, 'birthDate must be an ISO 8601 date'],
+      ['basic-offset birthDate', { birthDate: '2023-01-01T10:00:00+0300' }, 'birthDate must be an ISO 8601 date'],
+    ];
+
+    it.each(oneRuleBroken)('returns a single-message 400 for one broken rule (%s) and writes nothing (AC3)', async (_label, change, message) => {
+      const res = await postPet({ ...mobilePet, ...change }).expect(400);
+
+      expect(res.body).toEqual(badRequest(message));
+      expectNoWrite();
+    });
+
+    it.each([
+      ['9999-12-31T23:59:59Z', '9999-12-31T23:59:59.000Z'],
+      ['0000-01-01T00:00Z', '0000-01-01T00:00:00.000Z'],
+      ['0001-01-01T00:00:00+14:00', '0000-12-31T10:00:00.000Z'],
+      ['0000-01-01', '0000-01-01T00:00:00.000Z'],
+      ['0000-02-29', '0000-02-29T00:00:00.000Z'],
+      ['0004-02-29', '0004-02-29T00:00:00.000Z'],
+      ['2024-02-29', '2024-02-29T00:00:00.000Z'],
+      ['2023-01-01T10:00+05:30', '2023-01-01T04:30:00.000Z'],
+      ['2023-01-01T10:00:00.1-03:00', '2023-01-01T13:00:00.100Z'],
+    ])('stores the calendar birthDate %p as %p (AC8)', async (birthDate, stored) => {
+      const res = await postPet({ ...mobilePet, birthDate }).expect(201);
+
+      expect(res.body).toMatchObject({ birthDate: stored });
+    });
+
+    it('judges a birthDate without an offset by its UTC year in the server time zone (AC8)', async () => {
+      const birthDate = '9999-12-31T23:59:59';
+      const res = await postPet({ ...mobilePet, birthDate });
+
+      // 201 on a server at or east of UTC, 400 west of it (the instant is then in year 10000), never 500.
+      expect(res.status).toBe(new Date(birthDate).getUTCFullYear() <= 9999 ? 201 : 400);
+    });
+
+    it('accepts text with characters outside the Basic Multilingual Plane (AC8)', async () => {
+      const res = await postPet({ ...mobilePet, name: 'Rex \ud83d\udc36' }).expect(201);
+
+      expect(res.body).toMatchObject({ name: 'Rex \ud83d\udc36' });
+    });
+
+    it('lists every invalid field in dto order (AC4)', async () => {
+      const res = await postPet({ name: 'Rex' }).expect(400);
+
+      expect(res.body).toEqual(
+        badRequest('description is required; type is required; breed is required; birthDate is required; gender is required; location is required'),
+      );
+      expectNoWrite();
+    });
+
+    it('reports one message per field when several fields have the wrong type or value (AC4)', async () => {
+      const res = await postPet({ ...mobilePet, name: 123, birthDate: '31/12/2020' }).expect(400);
+
+      expect(res.body).toEqual(badRequest('name must be a string; birthDate must be an ISO 8601 date'));
+    });
+
+    it('returns 401 for an invalid body without a token (AC6)', async () => {
+      const res = await request(server()).post('/pets').send({}).expect(401);
+
+      expect(res.body).toEqual({ message: 'Unauthorized', statusCode: 401 });
+      expectNoWrite();
+    });
+
+    const values: unknown[] = [123, null, true, {}, [], 'x', '', 'a\u0000b', '\ud800'];
+    const matrix = fields.flatMap((field) => values.map((value) => [field, value] as const));
+
+    it.each(matrix)('never answers 500 when %s is %p (AC8)', async (field, value) => {
+      const res = await postPet({ ...mobilePet, [field]: value });
+
+      expect(res.status).toBe(value === 'x' && freeText.includes(field) ? 201 : 400);
+    });
+
+    it.each([[[]], [[{ name: 'Rex' }]]])('returns 400 for the array body %p (AC8)', async (body) => {
+      const res = await postPet(body).expect(400);
+
+      expect((res.body as { message: string }).message).toMatch(/^Validation failed \(/);
+      expectNoWrite();
     });
   });
 });
