@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { Prisma } from '@prisma/client';
 import * as request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
@@ -16,6 +17,7 @@ import { PrismaService } from './../src/shared/prisma/prisma.service';
 
 const PROFILE_KEYS = ['createdAt', 'email', 'id', 'image', 'name', 'petQuantity'];
 const UNAUTHORIZED_BODY = { message: 'Unauthorized', statusCode: 401 };
+const INTERNAL_ERROR_BODY = { statusCode: 500, message: 'Internal server error' };
 
 type UserRow = { id: number; email: string; sub: string; name: string; image: string | null; createdAt: Date };
 type PetRow = {
@@ -196,6 +198,23 @@ describe('User profile (e2e)', () => {
       expect(prisma.user.findUnique).toHaveBeenCalledTimes(2);
       expect(prisma.user.findUnique.mock.calls[1][0].select).toHaveProperty('_count');
     });
+
+    it('should answer 500, not 401, when the profile query fails after the token check (AC5)', async () => {
+      const logError = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const lookup = prisma.user.findUnique.getMockImplementation() as (query: UserQuery) => Promise<unknown>;
+      // The token check finds the account; the database is unreachable by the time the profile is read.
+      prisma.user.findUnique
+        .mockImplementationOnce((query: UserQuery) => lookup(query))
+        .mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError("Can't reach database server", { code: 'P1001', clientVersion: 'test' }));
+
+      const response = await getProfile(anaToken()).expect(500);
+
+      expect(response.body).toEqual(INTERNAL_ERROR_BODY);
+      expect(response.text).not.toContain('reach database');
+      expect(prisma.user.findUnique).toHaveBeenCalledTimes(2);
+      expect(prisma.user.findUnique.mock.calls[1][0].select).toHaveProperty('_count');
+      expect(logError).toHaveBeenCalled();
+    });
   });
 
   describe('the pet endpoints still hold the pets and no user data (AC3, AC6)', () => {
@@ -209,13 +228,12 @@ describe('User profile (e2e)', () => {
     });
 
     it.each([
-      ['GET /pets', () => http().get('/pets')],
-      ['GET /pets/1', () => http().get('/pets/1')],
-      ['POST /pets', () => http().post('/pets').send(newPet)],
-    ])('should not send the Google account id or a user object on %s', async (_label, send) => {
-      const response = await send().set('Authorization', `Bearer ${anaToken()}`);
+      ['GET /pets', 200, () => http().get('/pets')],
+      ['GET /pets/1', 200, () => http().get('/pets/1')],
+      ['POST /pets', 201, () => http().post('/pets').send(newPet)],
+    ])('should not send the Google account id or a user object on %s', async (_label, status, send) => {
+      const response = await send().set('Authorization', `Bearer ${anaToken()}`).expect(status);
 
-      expect(response.status).toBeLessThan(300);
       expect(response.text).not.toContain(ANA_SUB);
       expect(response.text).not.toContain('"user"');
     });
