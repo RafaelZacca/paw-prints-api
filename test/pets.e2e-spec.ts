@@ -49,7 +49,16 @@ function createFakePrisma() {
       return Promise.resolve({ ...row });
     }),
   };
-  return { rows, seed, prisma: { pet } };
+  // The accounts the tokens below belong to: JwtStrategy looks the caller up on every request.
+  const users = [
+    { id: 1, email: 'a@e2e.test' },
+    { id: 2, email: 'b@e2e.test' },
+    { id: 3, email: 'c@e2e.test' },
+  ];
+  const user = {
+    findUnique: jest.fn(({ where }: { where: { id: number } }) => Promise.resolve(users.find((u) => u.id === where.id) ?? null)),
+  };
+  return { rows, seed, prisma: { pet, user } };
 }
 
 describe('Pets ownership (e2e)', () => {
@@ -88,7 +97,7 @@ describe('Pets ownership (e2e)', () => {
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [PetsModule],
-      providers: [JwtStrategy],
+      providers: [JwtStrategy, PrismaService],
     })
       .overrideProvider(PrismaService)
       .useValue(store.prisma)
