@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { PetsService } from './pets.service';
+import { NotFoundException } from '@nestjs/common';
+import { OWNER_ID_ERROR, PetsService } from './pets.service';
 import { PrismaService } from '../shared/prisma/prisma.service';
 import { CreatePetDto } from './dto/create-pet.dto';
 import { PetGender, PetTypes } from '@prisma/client';
@@ -7,6 +8,18 @@ import { PetGender, PetTypes } from '@prisma/client';
 describe('PetsService', () => {
   let service: PetsService;
   let prisma: PrismaService;
+
+  const createDto: CreatePetDto = {
+    name: 'Lucky',
+    description: 'A friendly dog',
+    type: PetTypes.DOG,
+    breed: 'Labradoodle',
+    birthDate: new Date('2022-05-01').toISOString(),
+    gender: PetGender.MALE,
+    location: 'Salta Capital, Salta',
+  };
+
+  const createdData = (call = 0) => (prisma.pet.create as jest.Mock).mock.calls[call][0].data as Record<string, unknown>;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -18,7 +31,7 @@ describe('PetsService', () => {
             pet: {
               create: jest.fn(),
               findMany: jest.fn(),
-              findUnique: jest.fn(),
+              findFirst: jest.fn(),
             },
           },
         },
@@ -34,71 +47,129 @@ describe('PetsService', () => {
   });
 
   describe('create', () => {
-    it('should call prisma.pet.create with correct data', async () => {
-      const createDto: CreatePetDto = {
-        name: 'Lucky',
-        description: 'A friendly dog',
-        type: PetTypes.DOG,
-        breed: 'Labradoodle',
-        birthDate: new Date('2022-05-01').toISOString(),
-        gender: PetGender.MALE,
-        location: 'Salta Capital, Salta',
-        userId: 1,
-      };
-
-      const expectedCreatedPet = { id: 1, ...createDto };
-
+    it('should create the pet owned by the given userId (AC5)', async () => {
+      const expectedCreatedPet = { id: 1, ...createDto, userId: 7 };
       (prisma.pet.create as jest.Mock).mockResolvedValue(expectedCreatedPet);
 
-      const result = await service.create(createDto);
+      const result = await service.create(createDto, 7);
 
       expect(prisma.pet.create).toHaveBeenCalledWith({
-        data: createDto,
+        data: { ...createDto, userId: 7 },
       });
-
       expect(result).toEqual(expectedCreatedPet);
+    });
+
+    it('should upper-case type and gender', async () => {
+      await service.create({ ...createDto, type: 'dog' as PetTypes, gender: 'female' as PetGender }, 7);
+
+      expect(createdData()).toMatchObject({ type: PetTypes.DOG, gender: PetGender.FEMALE });
+    });
+
+    it.each([99, '99'])('should ignore a userId sent in the body (%p) and use the token owner (AC6)', async (bodyUserId) => {
+      const dto = { ...createDto, userId: bodyUserId } as unknown as CreatePetDto;
+
+      await service.create(dto, 7);
+
+      expect(createdData().userId).toBe(7);
+    });
+
+    it('should not pass unknown body keys such as id or createdAt to Prisma (no mass assignment)', async () => {
+      const dto = { ...createDto, id: 123, createdAt: '2000-01-01', user: { connect: { id: 2 } } } as unknown as CreatePetDto;
+
+      await service.create(dto, 7);
+
+      expect(Object.keys(createdData()).sort()).toEqual(['birthDate', 'breed', 'description', 'gender', 'location', 'name', 'type', 'userId']);
     });
   });
 
   describe('findAll', () => {
-    it('should call prisma.pet.findMany and return all pets', async () => {
+    it('should only return pets owned by the given userId (AC1)', async () => {
       const expectedPets = [
         { id: 1, name: 'Lucky', type: PetTypes.DOG, images: [], medicalRecords: [] },
         { id: 2, name: 'Max', type: PetTypes.CAT, images: [], medicalRecords: [] },
       ];
-
       (prisma.pet.findMany as jest.Mock).mockResolvedValue(expectedPets);
 
-      const result = await service.findAll();
+      const result = await service.findAll(1);
 
       expect(prisma.pet.findMany).toHaveBeenCalledWith({
+        where: { userId: 1 },
         include: { images: true, medicalRecords: true },
       });
-
       expect(result).toEqual(expectedPets);
+    });
+
+    it('should return an empty array for a user with no pets (AC1)', async () => {
+      (prisma.pet.findMany as jest.Mock).mockResolvedValue([]);
+
+      await expect(service.findAll(3)).resolves.toEqual([]);
     });
   });
 
   describe('findOne', () => {
-    it('should call prisma.pet.findUnique with correct id and include relations', async () => {
-      const expectedPet = {
-        id: 1,
-        name: 'Lucky',
-        type: PetTypes.DOG,
-        images: [],
-        medicalRecords: [],
-      };
+    it('should look the pet up by id and owner and include relations (AC2)', async () => {
+      const expectedPet = { id: 1, name: 'Lucky', type: PetTypes.DOG, images: [], medicalRecords: [] };
+      (prisma.pet.findFirst as jest.Mock).mockResolvedValue(expectedPet);
 
-      (prisma.pet.findUnique as jest.Mock).mockResolvedValue(expectedPet);
+      const result = await service.findOne(1, 1);
 
-      const result = await service.findOne(1);
-
-      expect(prisma.pet.findUnique).toHaveBeenCalledWith({
-        where: { id: 1 },
+      expect(prisma.pet.findFirst).toHaveBeenCalledWith({
+        where: { id: 1, userId: 1 },
         include: { images: true, medicalRecords: true },
       });
-
       expect(result).toEqual(expectedPet);
+    });
+
+    it('should throw NotFoundException when the pet is missing or not owned (AC3)', async () => {
+      (prisma.pet.findFirst as jest.Mock).mockResolvedValue(null);
+
+      await expect(service.findOne(3, 1)).rejects.toThrow(new NotFoundException('Pet not found'));
+    });
+  });
+
+  describe('findOwnedOrThrow', () => {
+    it('should query by id and owner without relations when no include is given', async () => {
+      const pet = { id: 5, name: 'Lucky' };
+      (prisma.pet.findFirst as jest.Mock).mockResolvedValue(pet);
+
+      await expect(service.findOwnedOrThrow(5, 2)).resolves.toEqual(pet);
+      expect(prisma.pet.findFirst).toHaveBeenCalledWith({ where: { id: 5, userId: 2 }, include: undefined });
+    });
+
+    it("should throw the same NotFoundException for a missing pet and another user's pet (AC3)", async () => {
+      (prisma.pet.findFirst as jest.Mock).mockResolvedValue(null);
+
+      const missing = await service.findOwnedOrThrow(999999, 1).catch((e: unknown) => e);
+      const notOwned = await service.findOwnedOrThrow(3, 1).catch((e: unknown) => e);
+
+      expect(missing).toBeInstanceOf(NotFoundException);
+      expect(notOwned).toBeInstanceOf(NotFoundException);
+      expect((missing as NotFoundException).getResponse()).toEqual((notOwned as NotFoundException).getResponse());
+      expect((missing as NotFoundException).message).toBe('Pet not found');
+    });
+  });
+
+  describe('owner guard (defence in depth, a server bug: plain Error -> 500)', () => {
+    const badUserIds = [undefined, null, NaN, '1', 1.5, 0, -1] as unknown as number[];
+
+    it.each(badUserIds)('findAll should reject userId %p without querying', async (userId) => {
+      await expect(service.findAll(userId)).rejects.toThrow(new Error(OWNER_ID_ERROR));
+      expect(prisma.pet.findMany).not.toHaveBeenCalled();
+    });
+
+    it.each(badUserIds)('findOwnedOrThrow should reject userId %p without querying', async (userId) => {
+      await expect(service.findOwnedOrThrow(1, userId)).rejects.toThrow(new Error(OWNER_ID_ERROR));
+      expect(prisma.pet.findFirst).not.toHaveBeenCalled();
+    });
+
+    it.each(badUserIds)('findOne should reject userId %p without querying', async (userId) => {
+      await expect(service.findOne(1, userId)).rejects.toThrow(new Error(OWNER_ID_ERROR));
+      expect(prisma.pet.findFirst).not.toHaveBeenCalled();
+    });
+
+    it.each(badUserIds)('create should reject userId %p without writing', async (userId) => {
+      await expect(service.create(createDto, userId)).rejects.toThrow(new Error(OWNER_ID_ERROR));
+      expect(prisma.pet.create).not.toHaveBeenCalled();
     });
   });
 });

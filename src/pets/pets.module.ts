@@ -6,5 +6,6 @@ import { PrismaService } from '../shared/prisma/prisma.service';
 @Module({
   controllers: [PetsController],
   providers: [PetsService, PrismaService],
+  exports: [PetsService],
 })
 export class PetsModule {}

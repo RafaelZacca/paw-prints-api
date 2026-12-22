@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { NotFoundException } from '@nestjs/common';
 import { PetsController } from './pets.controller';
 import { PetsService } from './pets.service';
 import { CreatePetDto } from './dto/create-pet.dto';
@@ -8,6 +9,8 @@ import { PetGender, PetTypes } from '@prisma/client';
 describe('PetsController', () => {
   let controller: PetsController;
   let service: PetsService;
+
+  const req = { user: { userId: 1, email: 'a@test.dev' } };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -36,7 +39,7 @@ describe('PetsController', () => {
   });
 
   describe('create', () => {
-    it('should call PetsService.create with correct dto', async () => {
+    it('should call PetsService.create with the dto and the token user id (AC5/AC6)', async () => {
       const createDto: CreatePetDto = {
         name: 'Lucky',
         description: 'A friendly dog',
@@ -45,22 +48,21 @@ describe('PetsController', () => {
         birthDate: '2022-05-01',
         gender: PetGender.MALE,
         location: 'Salta Capital, Salta',
-        userId: 1,
       };
 
-      const expectedCreatedPet = { id: 1, ...createDto };
+      const expectedCreatedPet = { id: 1, ...createDto, userId: 1 };
 
       (service.create as jest.Mock).mockResolvedValue(expectedCreatedPet);
 
-      const result = await controller.create(createDto);
+      const result = await controller.create(createDto, req);
 
-      expect(service.create).toHaveBeenCalledWith(createDto);
+      expect(service.create).toHaveBeenCalledWith(createDto, 1);
       expect(result).toEqual(expectedCreatedPet);
     });
   });
 
   describe('findAll', () => {
-    it('should call PetsService.findAll and return all pets', async () => {
+    it('should call PetsService.findAll with the token user id (AC1)', async () => {
       const expectedPets = [
         { id: 1, name: 'Lucky', type: PetTypes.DOG },
         { id: 2, name: 'Max', type: PetTypes.CAT },
@@ -68,23 +70,29 @@ describe('PetsController', () => {
 
       (service.findAll as jest.Mock).mockResolvedValue(expectedPets);
 
-      const result = await controller.findAll();
+      const result = await controller.findAll(req);
 
-      expect(service.findAll).toHaveBeenCalled();
+      expect(service.findAll).toHaveBeenCalledWith(1);
       expect(result).toEqual(expectedPets);
     });
   });
 
   describe('findOne', () => {
-    it('should call PetsService.findOne with correct id', async () => {
+    it('should call PetsService.findOne with the id and the token user id (AC2)', async () => {
       const expectedPet = { id: 1, name: 'Lucky', type: PetTypes.DOG };
 
       (service.findOne as jest.Mock).mockResolvedValue(expectedPet);
 
-      const result = await controller.findOne('1');
+      const result = await controller.findOne(1, req);
 
-      expect(service.findOne).toHaveBeenCalledWith(1);
+      expect(service.findOne).toHaveBeenCalledWith(1, 1);
       expect(result).toEqual(expectedPet);
+    });
+
+    it('should propagate NotFoundException from the service (AC3)', async () => {
+      (service.findOne as jest.Mock).mockRejectedValue(new NotFoundException('Pet not found'));
+
+      await expect(controller.findOne(3, req)).rejects.toThrow(NotFoundException);
     });
   });
 });

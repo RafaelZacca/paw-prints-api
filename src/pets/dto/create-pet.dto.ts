@@ -1,11 +1,7 @@
 import { PetGender, PetTypes } from '@prisma/client';
-import { IsString, IsDateString, IsNotEmpty, IsInt } from 'class-validator';
+import { IsString, IsDateString, IsNotEmpty } from 'class-validator';
 
 export class CreatePetDto {
-  @IsInt()
-  @IsNotEmpty()
-  userId: number;
-
   @IsString()
   @IsNotEmpty()
   name: string;
