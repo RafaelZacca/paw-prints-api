@@ -19,7 +19,7 @@ const INTERNAL_ERROR_BODY = { statusCode: 500, message: 'Internal server error' 
 
 type UserRow = { id: number; email: string; sub: string; name: string; image: string | null; createdAt: Date };
 type PetRow = { id: number; userId: number; name: string };
-type UserQuery = { where: { id: number }; select?: Record<string, boolean>; include?: { pets?: boolean } };
+type UserQuery = { where: { id: number }; select: Record<string, boolean | { select: { pets: true } }> };
 
 function createFakePrisma() {
   const users: UserRow[] = [
@@ -31,12 +31,17 @@ function createFakePrisma() {
     { id: 2, userId: 2, name: 'Rex' },
   ];
   const user = {
-    // Shared by JwtStrategy (select) and UsersService.findOne (include pets), like the real client.
-    findUnique: jest.fn(({ where, select, include }: UserQuery) => {
+    // Shared by JwtStrategy and UsersService.findOne, both with a select, like the real client.
+    findUnique: jest.fn(({ where, select }: UserQuery) => {
       const row = users.find((u) => u.id === where.id);
       if (!row) return Promise.resolve(null);
-      if (select) return Promise.resolve(Object.fromEntries(Object.keys(select).map((key) => [key, row[key as keyof UserRow]])));
-      return Promise.resolve({ ...row, ...(include?.pets ? { pets: pets.filter((p) => p.userId === row.id) } : {}) });
+      return Promise.resolve(
+        Object.fromEntries(
+          Object.keys(select).map((key) =>
+            key === '_count' ? [key, { pets: pets.filter((p) => p.userId === row.id).length }] : [key, row[key as keyof UserRow]],
+          ),
+        ),
+      );
     }),
   };
   const pet = {
@@ -153,8 +158,10 @@ describe('Access token account check (e2e)', () => {
     it('should return the profile on GET /users/me', async () => {
       const response = await http().get('/users/me').set('Authorization', `Bearer ${anaToken()}`).expect(200);
 
-      expect(Object.keys(response.body as object).sort()).toEqual(['createdAt', 'email', 'id', 'image', 'name', 'petQuantity', 'pets', 'sub']);
-      expect(response.body).toMatchObject({ id: 1, email: 'ana@e2e.test', petQuantity: 1, pets: [{ id: 1, name: 'Luna' }] });
+      expect(Object.keys(response.body as object).sort()).toEqual(['createdAt', 'email', 'id', 'image', 'name', 'petQuantity']);
+      expect(response.body).toEqual({ id: 1, name: 'Ana', email: 'ana@e2e.test', image: null, createdAt: '2026-01-01T00:00:00.000Z', petQuantity: 1 });
+      expect(response.text).not.toContain('google-ana');
+      expect(response.text).not.toContain('Luna');
     });
 
     it("should return only the caller's pets on GET /pets", async () => {

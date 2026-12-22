@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { UnauthorizedException } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { PrismaService } from '../shared/prisma/prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -91,15 +92,72 @@ describe('UsersService', () => {
   });
 
   describe('findOne', () => {
-    it('should return a user by id', async () => {
-      const user = { id: 1, name: 'Test User', email: 'test@example.com', sub: '123', image: 'test.png', petQuantity: 0 };
+    const profileQuery = {
+      where: { id: 1 },
+      select: { id: true, name: true, email: true, image: true, createdAt: true, _count: { select: { pets: true } } },
+    };
+    const createdAt = new Date('2026-01-01T00:00:00Z');
+    const profileRow = { id: 1, name: 'Test User', email: 'test@example.com', image: 'test.png', createdAt, _count: { pets: 2 } };
 
-      (prisma.user.findUnique as jest.Mock).mockResolvedValueOnce(user);
+    it('should select only the profile columns and a pet count', async () => {
+      (prisma.user.findUnique as jest.Mock).mockResolvedValueOnce(profileRow);
+
+      await service.findOne(1);
+
+      expect(prisma.user.findUnique).toHaveBeenCalledTimes(1);
+      expect(prisma.user.findUnique).toHaveBeenCalledWith(profileQuery);
+    });
+
+    it('should return exactly the six profile fields, with the pet count as petQuantity', async () => {
+      (prisma.user.findUnique as jest.Mock).mockResolvedValueOnce(profileRow);
 
       const result = await service.findOne(1);
 
-      expect(prisma.user.findUnique).toHaveBeenCalledWith({ include: { pets: true }, where: { id: 1 } });
-      expect(result).toEqual(user);
+      expect(Object.keys(result).sort()).toEqual(['createdAt', 'email', 'id', 'image', 'name', 'petQuantity']);
+      expect(result).toEqual({ id: 1, name: 'Test User', email: 'test@example.com', image: 'test.png', createdAt, petQuantity: 2 });
+    });
+
+    it('should drop sub, pets and any other column the row carries', async () => {
+      (prisma.user.findUnique as jest.Mock).mockResolvedValueOnce({
+        ...profileRow,
+        sub: 'google-sub-123',
+        pets: [{ id: 7, userId: 1, name: 'Luna' }],
+        futureColumn: 'not for the client',
+      });
+
+      const result = await service.findOne(1);
+
+      expect(result).not.toHaveProperty('sub');
+      expect(result).not.toHaveProperty('pets');
+      expect(result).not.toHaveProperty('_count');
+      expect(result).not.toHaveProperty('futureColumn');
+      expect(JSON.stringify(result)).not.toContain('google-sub-123');
+    });
+
+    it('should keep image as null and count zero pets for a user without picture or pets', async () => {
+      (prisma.user.findUnique as jest.Mock).mockResolvedValueOnce({ ...profileRow, image: null, _count: { pets: 0 } });
+
+      const result = await service.findOne(1);
+
+      expect('image' in result).toBe(true);
+      expect(result.image).toBeNull();
+      expect(result.petQuantity).toBe(0);
+    });
+
+    it('should throw UnauthorizedException when the account no longer exists', async () => {
+      (prisma.user.findUnique as jest.Mock).mockResolvedValueOnce(null);
+
+      const call = service.findOne(1);
+
+      await expect(call).rejects.toBeInstanceOf(UnauthorizedException);
+      await expect(call).rejects.toMatchObject({ response: { message: 'Unauthorized', statusCode: 401 } });
+    });
+
+    it('should let a failed lookup propagate', async () => {
+      const failure = new Error('database unreachable');
+      (prisma.user.findUnique as jest.Mock).mockRejectedValueOnce(failure);
+
+      await expect(service.findOne(1)).rejects.toBe(failure);
     });
   });
 });
