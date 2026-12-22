@@ -110,6 +110,14 @@ describe('GoogleSignInGuard', () => {
     );
   });
 
+  it('should report a bad nonce before a platform without a configured redirect URL', () => {
+    const create = jest.spyOn(signInState, 'create');
+    const guard = new GoogleSignInGuard(config('web', { web: 'http://localhost:4200' }), signInState);
+
+    expect(() => guard.getAuthenticateOptions(contextFor({ state: 'mobile', nonce: '' }))).toThrow(nonceRule);
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('should reject a valid nonce for a platform without a configured redirect URL', () => {
     const create = jest.spyOn(signInState, 'create');
     const guard = new GoogleSignInGuard(config('web', { web: 'http://localhost:4200' }), signInState);
