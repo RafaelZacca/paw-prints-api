@@ -42,6 +42,7 @@ describe('GoogleCallbackGuard', () => {
     ['a plain platform name', 'web'],
     ['a URL', 'https://evil.example'],
     ['an access token', jwtService.sign({ userId: 1, email: 'a@example.test' })],
+    ['an access-token-shaped token with a platform and no audience', jwtService.sign({ platform: 'web' }, { expiresIn: '30d' })],
   ])('should reject %s before exchanging the code', async (_label, state) => {
     const exchange = passportCanActivate();
     const request: { query: Record<string, unknown>; signInPlatform?: string } = { query: { code: 'c', state } };

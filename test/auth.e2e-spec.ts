@@ -183,6 +183,8 @@ describe('Google sign-in (e2e)', () => {
         ['a state signed with another secret', () => otherSecret.sign({ platform: 'web' }, { audience: SIGN_IN_STATE_AUDIENCE })],
         ['an expired state', () => sameSecret.sign({ platform: 'web', exp: Math.floor(Date.now() / 1000) - 60 }, { audience: SIGN_IN_STATE_AUDIENCE })],
         ['an access token', () => app.get(JwtService).sign({ userId: 1, email: 'a@e2e.test' })],
+        // Signed by the app like an access token (no audience), but with a valid platform: only the audience check refuses it.
+        ['an access-token-shaped token with a platform', () => app.get(JwtService).sign({ platform: 'web' })],
       ])('should answer 400 to %s, before Google is contacted and without a token', async (_label, stateFor) => {
         const state = stateFor();
         const query = state === undefined ? { code: 'google-code' } : { code: 'google-code', state };

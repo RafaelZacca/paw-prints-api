@@ -40,6 +40,8 @@ describe('SignInStateService', () => {
     ['an expired state', new JwtService({ secret }).sign({ platform: 'web', exp: Math.floor(Date.now() / 1000) - 60 }, { audience: SIGN_IN_STATE_AUDIENCE })],
     ['an unknown platform', jwtService.sign({ platform: 'desktop' }, { audience: SIGN_IN_STATE_AUDIENCE })],
     ['a state without a platform', jwtService.sign({}, { audience: SIGN_IN_STATE_AUDIENCE })],
+    // Same secret, payload and fresh 30-day exp as an access token would have: only the audience tells it apart.
+    ['an access-token-shaped token with a platform and no audience', jwtService.sign({ platform: 'web' })],
     ['a state signed with HS512', jwtService.sign({ platform: 'web' }, { audience: SIGN_IN_STATE_AUDIENCE, algorithm: 'HS512', expiresIn: '10m' })],
     ['a state without exp', new JwtService({ secret }).sign({ platform: 'web' }, { audience: SIGN_IN_STATE_AUDIENCE })],
     [
