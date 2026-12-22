@@ -1,5 +1,5 @@
 import { Test } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as request from 'supertest';
 import { App } from 'supertest/types';
@@ -30,6 +30,7 @@ const MOBILE_CALLBACK = 'pawprints-e2e://callback?token=';
 const INVALID_STATE_BODY = { message: 'state must be one of: web, mobile', error: 'Bad Request', statusCode: 400 };
 const FORGED_STATE_BODY = { message: 'Invalid or expired sign-in state', error: 'Bad Request', statusCode: 400 };
 const MOBILE_NOT_CONFIGURED_BODY = { message: 'Sign-in for mobile is not configured', error: 'Bad Request', statusCode: 400 };
+const GOOGLE_FAILED_BODY = { message: 'Google sign-in failed', error: 'Unauthorized', statusCode: 401 };
 
 const googleProfile = {
   id: 'google-sub-1',
@@ -195,6 +196,58 @@ describe('Google sign-in (e2e)', () => {
         expect(exchange).not.toHaveBeenCalled();
         expect(prisma.user.create).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  describe('when Google rejects the sign-in', () => {
+    let warn: jest.SpyInstance;
+
+    beforeEach(async () => {
+      await createApp();
+      warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    });
+
+    it.each([
+      // What the oauth client reports when Google's token endpoint refuses the code: passport turns it into a TokenError.
+      ['refuses the code', { statusCode: 400, data: '{"error":"invalid_grant","error_description":"Bad Request"}' }, 'TokenError'],
+      // A failure without a usable answer from Google: passport turns it into an InternalOAuthError.
+      ['cannot be reached', new Error('socket hang up'), 'InternalOAuthError'],
+      ['answers with a server error', { statusCode: 503, data: '<html>unavailable</html>' }, 'InternalOAuthError'],
+    ])('should answer 401 when Google %s, without details and without a token', async (_label, failure, errorName) => {
+      exchange.mockImplementation((_code, _params, callback: OAuthCallback) => callback(failure));
+      const state = await startSignIn('?state=mobile');
+
+      const response = await finishSignIn(state).expect(401);
+
+      expect(response.body).toEqual(GOOGLE_FAILED_BODY);
+      expect(response.headers.location).toBeUndefined();
+      expect(exchange).toHaveBeenCalledTimes(1);
+      expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledTimes(1);
+      const logged = String(warn.mock.calls[0][0]);
+      expect(logged).toContain(errorName);
+      expect(logged).not.toContain('google-code');
+      expect(logged).not.toContain(state);
+    });
+
+    it('should answer 401 when Google returns an error instead of a code', async () => {
+      const state = await startSignIn('?state=web');
+
+      const response = await http().get('/auth/google/callback').query({ error: 'server_error', error_description: 'Something failed', state }).expect(401);
+
+      expect(response.body).toEqual(GOOGLE_FAILED_BODY);
+      expect(exchange).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0][0])).not.toContain('Something failed');
+    });
+
+    it('should keep answering 401 when the user denies access', async () => {
+      const state = await startSignIn('?state=web');
+
+      const response = await http().get('/auth/google/callback').query({ error: 'access_denied', state }).expect(401);
+
+      expect(response.body).toEqual({ message: 'Unauthorized', statusCode: 401 });
+      expect(exchange).not.toHaveBeenCalled();
     });
   });
 
