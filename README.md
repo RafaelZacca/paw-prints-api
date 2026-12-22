@@ -201,7 +201,7 @@ This app uses Google OAuth to sign in users. JWT tokens are returned and must be
 Authorization: Bearer <your_token>
 ```
 
-**Account check.** On every request the API also checks that the token's account still exists with the same email. A token for a deleted account, or for an id that now belongs to someone else (for example after `docker compose down -v`), gets `401` like an invalid token, and the client has to sign in again. If that check cannot reach the database, the answer is a `5xx`, not `401`.
+**Account check.** On every authenticated request the API also checks that the token's account still exists with the same email. A token for a deleted account, or for an id that now belongs to someone else (for example after `docker compose down -v`), gets `401` like an invalid token, and the client has to sign in again. If that check cannot reach the database, the answer is a `5xx`, not `401`.
 
 **Google sign-in.** A client starts sign-in with `GET /auth/google?state=web` or `GET /auth/google?state=mobile`, so one API serves both clients. Without `state`, the default `PLATFORM` is used. Any other value (for example a URL, `MOBILE`, an empty or repeated `state`) is rejected with `400` and no redirect.
 
