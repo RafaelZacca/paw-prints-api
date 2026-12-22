@@ -79,11 +79,14 @@ describe('validationExceptionFactory', () => {
     expect(exception.message).toBe('Validation failed (pet is invalid)');
   });
 
-  it('should fall back to "body is invalid" when an error has no property', () => {
+  it('should report the constraint of an error that has no property', () => {
     const error = new ValidationError();
     error.constraints = { unknownValue: 'an unknown value was passed to the validate function' };
 
     expect(validationExceptionFactory([error]).message).toBe('Validation failed (an unknown value was passed to the validate function)');
+  });
+
+  it('should fall back to "body is invalid" when an error has no property and no constraints', () => {
     expect(validationExceptionFactory([new ValidationError()]).message).toBe('Validation failed (body is invalid)');
   });
 
