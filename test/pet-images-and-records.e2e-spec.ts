@@ -5,7 +5,9 @@ import * as request from 'supertest';
 import { App } from 'supertest/types';
 import { PetsModule } from './../src/pets/pets.module';
 import { PetImagesModule } from './../src/pet-images/pet-images.module';
+import { PetImagesService } from './../src/pet-images/pet-images.service';
 import { MedicalRecordsModule } from './../src/medical-records/medical-records.module';
+import { MedicalRecordsService } from './../src/medical-records/medical-records.service';
 import { JwtStrategy } from './../src/auth/strategies/jwt.strategy';
 import { PrismaService } from './../src/shared/prisma/prisma.service';
 import { applyGlobalValidation } from './../src/shared/validation/global-validation';
@@ -323,8 +325,14 @@ describe('Pet images and medical records ownership (e2e)', () => {
 
     it('strips unknown keys on /pet-images, and isDefault still follows the first-image rule (AC2)', async () => {
       const extras = { userId: 2, id: 424242, createdAt: '2000-01-01T00:00:00Z', pet: { connect: { id: b1.id } }, foo: 'bar' };
+      const create = jest.spyOn(app.get(PetImagesService), 'create');
       const first = await post('/pet-images', { ...mobileImage(a1.id), ...extras, isDefault: false }).expect(201);
       const second = await post('/pet-images', { ...mobileImage(a1.id), ...extras, isDefault: true }).expect(201);
+
+      // The dto the service receives holds only the declared fields, whatever the service copies afterwards.
+      for (const [dto] of create.mock.calls) {
+        expect(dto).toEqual(mobileImage(a1.id));
+      }
 
       expect(first.body).toMatchObject({ petId: a1.id, isDefault: true });
       expect(second.body).toMatchObject({ petId: a1.id, isDefault: false });
@@ -344,7 +352,10 @@ describe('Pet images and medical records ownership (e2e)', () => {
 
     it('strips unknown keys on /medical-records (AC2)', async () => {
       const extras = { userId: 2, id: 424242, createdAt: '2000-01-01T00:00:00Z', pet: { connect: { id: b1.id } }, isDefault: true, foo: 'bar' };
+      const create = jest.spyOn(app.get(MedicalRecordsService), 'create');
       const res = await post('/medical-records', { ...mobileRecord(a1.id), ...extras }).expect(201);
+
+      expect(create.mock.calls[0][0]).toEqual(mobileRecord(a1.id));
 
       expect((res.body as RecordRow).id).not.toBe(424242);
       expect(res.body).not.toHaveProperty('foo');
