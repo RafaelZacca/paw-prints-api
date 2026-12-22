@@ -394,6 +394,8 @@ describe('Pet images and medical records ownership (e2e)', () => {
       ['/medical-records', 'unparseable date', { date: 'not-a-date' }, 'date must be an ISO 8601 date'],
       ['/medical-records', 'week date', { date: '2023-W01' }, 'date must be an ISO 8601 date'],
       ['/medical-records', 'basic-format date', { date: '20230101' }, 'date must be an ISO 8601 date'],
+      ['/medical-records', 'impossible date before year 0100', { date: '0050-02-30' }, 'date must be an ISO 8601 date'],
+      ['/medical-records', 'non-leap-year date in year 0100', { date: '0100-02-29' }, 'date must be an ISO 8601 date'],
       ['/medical-records', 'date after year 9999 in UTC', { date: '9999-12-31T23:00:00-01:00' }, 'date must be an ISO 8601 date'],
       ['/medical-records', 'date before year 0000 in UTC', { date: '0000-01-01T00:00:00+14:00' }, 'date must be an ISO 8601 date'],
       ['/medical-records', 'signed-year date', { date: '-2023-01-01' }, 'date must be an ISO 8601 date'],
@@ -419,17 +421,19 @@ describe('Pet images and medical records ownership (e2e)', () => {
     });
 
     it.each([
-      '9999-12-31T23:59:59Z',
-      '0000-01-01T00:00Z',
-      '0001-01-01T00:00:00+14:00',
-      '0000-01-01',
-      '2024-02-29',
-      '2023-01-01T10:00',
-      '2023-01-01T10:00:00.1-03:00',
-    ])('/medical-records stores the calendar date %p as sent (AC8)', async (date) => {
+      ['9999-12-31T23:59:59Z', '9999-12-31T23:59:59.000Z'],
+      ['0000-01-01T00:00Z', '0000-01-01T00:00:00.000Z'],
+      ['0001-01-01T00:00:00+14:00', '0000-12-31T10:00:00.000Z'],
+      ['0000-01-01', '0000-01-01T00:00:00.000Z'],
+      ['0000-02-29', '0000-02-29T00:00:00.000Z'],
+      ['0004-02-29', '0004-02-29T00:00:00.000Z'],
+      ['2024-02-29', '2024-02-29T00:00:00.000Z'],
+      ['2023-01-01T10:00+05:30', '2023-01-01T04:30:00.000Z'],
+      ['2023-01-01T10:00:00.1-03:00', '2023-01-01T13:00:00.100Z'],
+    ])('/medical-records stores the calendar date %p as %p (AC8)', async (date, stored) => {
       const res = await post('/medical-records', { ...mobileRecord(a1.id), date }).expect(201);
 
-      expect(res.body).toMatchObject({ date: new Date(date).toISOString() });
+      expect(res.body).toMatchObject({ date: stored });
     });
 
     it('/medical-records judges a date without an offset by its UTC year in the server time zone (AC8)', async () => {

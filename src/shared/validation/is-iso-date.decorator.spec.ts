@@ -37,6 +37,9 @@ describe('IsIsoDate', () => {
       '2023-12-31T23:59:59Z',
       '2024-02-29',
       '2000-02-29',
+      // Leap days in years 0000 to 0099, which `Date.UTC()` and `new Date(y, m)` would read as 1900 to 1999.
+      '0000-02-29',
+      '0004-02-29',
     ])('should accept %p', (value) => {
       expect(validate(value)).toHaveLength(0);
     });
@@ -82,6 +85,8 @@ describe('IsIsoDate', () => {
       '2023-00-10',
       '2023-01-00',
       '2023-01-32',
+      '0050-02-30',
+      '0100-02-29',
     ])('should reject %p', (value) => {
       expectRejected(value);
     });
