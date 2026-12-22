@@ -23,7 +23,7 @@ describe('AuthController', () => {
       jwtSecret: 'unit-secret',
       google: { clientId: 'unit-client-id', clientSecret: 'unit-client-secret', callbackUrl: 'http://api.test/auth/google/callback' },
       platform,
-      loginRedirectUrl,
+      loginRedirectUrls: { [platform]: loginRedirectUrl },
     };
 
     const module = await Test.createTestingModule({

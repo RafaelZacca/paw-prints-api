@@ -22,11 +22,11 @@ export class AuthController {
     const { access_token } = await this.authService.googleLogin(req.user);
 
     if (this.config.platform === 'mobile') {
-      const mobileRedirectUrl = `${this.config.loginRedirectUrl}://callback?token=${access_token}`;
+      const mobileRedirectUrl = `${this.config.loginRedirectUrls[this.config.platform]}://callback?token=${access_token}`;
 
       return res.redirect(mobileRedirectUrl);
     } else {
-      const webRedirectUrl = `${this.config.loginRedirectUrl}/auth/callback?token=${access_token}`;
+      const webRedirectUrl = `${this.config.loginRedirectUrls[this.config.platform]}/auth/callback?token=${access_token}`;
       return res.redirect(webRedirectUrl);
     }
   }
