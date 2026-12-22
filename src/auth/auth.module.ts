@@ -5,6 +5,7 @@ import { AuthController } from './auth.controller';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { UsersModule } from '../users/users.module';
 import { GoogleStrategy } from './strategies/google.strategy';
+import { SignInStateService } from './sign-in-state.service';
 import { APP_CONFIG, AppConfig } from '../shared/config/app-config';
 
 @Module({
@@ -18,7 +19,7 @@ import { APP_CONFIG, AppConfig } from '../shared/config/app-config';
     }),
     UsersModule,
   ],
-  providers: [AuthService, JwtStrategy, GoogleStrategy],
+  providers: [AuthService, JwtStrategy, GoogleStrategy, SignInStateService],
   controllers: [AuthController],
 })
 export class AuthModule {}
