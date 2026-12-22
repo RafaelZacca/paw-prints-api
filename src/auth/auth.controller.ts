@@ -1,10 +1,14 @@
-import { Controller, Get, UseGuards, Req, Res } from '@nestjs/common';
+import { Controller, Get, Inject, UseGuards, Req, Res } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { AuthGuard } from '@nestjs/passport';
+import { APP_CONFIG, AppConfig } from '../shared/config/app-config';
 
 @Controller('auth')
 export class AuthController {
-  constructor(private authService: AuthService) {}
+  constructor(
+    private authService: AuthService,
+    @Inject(APP_CONFIG) private config: AppConfig,
+  ) {}
 
   @Get('google')
   @UseGuards(AuthGuard('google'))
@@ -17,14 +21,12 @@ export class AuthController {
   async googleAuthRedirect(@Req() req, @Res() res) {
     const { access_token } = await this.authService.googleLogin(req.user);
 
-    const platform = process.env.PLATFORM || 'web'; // Default to 'web' if not set
-
-    if (platform === 'mobile') {
-      const mobileRedirectUrl = `${process.env.MOBILE_REDIRECT_URL}://callback?token=${access_token}`;
+    if (this.config.platform === 'mobile') {
+      const mobileRedirectUrl = `${this.config.loginRedirectUrl}://callback?token=${access_token}`;
 
       return res.redirect(mobileRedirectUrl);
     } else {
-      const webRedirectUrl = `${process.env.WEB_REDIRECT_URL}/auth/callback?token=${access_token}`;
+      const webRedirectUrl = `${this.config.loginRedirectUrl}/auth/callback?token=${access_token}`;
       return res.redirect(webRedirectUrl);
     }
   }

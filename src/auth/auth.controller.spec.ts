@@ -1,11 +1,10 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { Test } from '@nestjs/testing';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { AuthGuard } from '@nestjs/passport';
+import { APP_CONFIG, AppConfig, Platform } from '../shared/config/app-config';
 
 describe('AuthController', () => {
-  let controller: AuthController;
-
   const mockAuthService = {
     googleLogin: jest.fn(),
   };
@@ -18,14 +17,23 @@ describe('AuthController', () => {
     redirect: jest.fn(),
   };
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
+  async function createController(platform: Platform, loginRedirectUrl: string): Promise<AuthController> {
+    const config: AppConfig = {
+      port: '3000',
+      jwtSecret: 'unit-secret',
+      google: { clientId: 'unit-client-id', clientSecret: 'unit-client-secret', callbackUrl: 'http://api.test/auth/google/callback' },
+      platform,
+      loginRedirectUrl,
+    };
+
+    const module = await Test.createTestingModule({
       controllers: [AuthController],
       providers: [
         {
           provide: AuthService,
           useValue: mockAuthService,
         },
+        { provide: APP_CONFIG, useValue: config },
       ],
     })
       .overrideGuard(AuthGuard('google'))
@@ -34,15 +42,15 @@ describe('AuthController', () => {
       })
       .compile();
 
-    controller = module.get<AuthController>(AuthController);
+    return module.get<AuthController>(AuthController);
+  }
 
+  beforeEach(() => {
     jest.clearAllMocks();
   });
 
   it('should redirect to mobile deep link if platform is mobile', async () => {
-    process.env.PLATFORM = 'mobile';
-    process.env.MOBILE_REDIRECT_URL = 'pawprints';
-
+    const controller = await createController('mobile', 'pawprints');
     mockAuthService.googleLogin.mockResolvedValue({ access_token: 'test-token' });
 
     await controller.googleAuthRedirect(mockRequest as any, mockResponse as any);
@@ -52,21 +60,7 @@ describe('AuthController', () => {
   });
 
   it('should redirect to web callback page if platform is web', async () => {
-    process.env.PLATFORM = 'web';
-    process.env.WEB_REDIRECT_URL = 'http://localhost:4200';
-
-    mockAuthService.googleLogin.mockResolvedValue({ access_token: 'test-token' });
-
-    await controller.googleAuthRedirect(mockRequest as any, mockResponse as any);
-
-    expect(mockAuthService.googleLogin).toHaveBeenCalledWith(mockRequest.user);
-    expect(mockResponse.redirect).toHaveBeenCalledWith('http://localhost:4200/auth/callback?token=test-token');
-  });
-
-  it('should default to web callback page if platform is undefined', async () => {
-    delete process.env.PLATFORM; // simulate missing env
-    process.env.WEB_REDIRECT_URL = 'http://localhost:4200';
-
+    const controller = await createController('web', 'http://localhost:4200');
     mockAuthService.googleLogin.mockResolvedValue({ access_token: 'test-token' });
 
     await controller.googleAuthRedirect(mockRequest as any, mockResponse as any);

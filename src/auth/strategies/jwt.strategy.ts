@@ -1,19 +1,16 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
+import { readJwtSecret } from '../../shared/config/app-config';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
+  // Reads the environment directly (same rule as the validated config) so the strategy can be provided on its own.
   constructor() {
-    const jwtSecret = process.env.JWT_SECRET;
-    if (!jwtSecret) {
-      throw new Error('Missing JWT_SECRET environment variable');
-    }
-
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: jwtSecret,
+      secretOrKey: readJwtSecret(process.env),
     });
   }
 
