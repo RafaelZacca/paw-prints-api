@@ -33,7 +33,7 @@ describe('PetImagesController', () => {
   });
 
   describe('create', () => {
-    it('should call PetImagesService.create with correct dto', async () => {
+    it('should call PetImagesService.create with the dto, the parsed petId and the token owner', async () => {
       const createDto: CreatePetImageDto = {
         petId: 1,
         imageBase64: 'base64-image-string',
@@ -43,9 +43,9 @@ describe('PetImagesController', () => {
 
       (service.create as jest.Mock).mockResolvedValue(expectedResult);
 
-      const result = await controller.create(createDto);
+      const result = await controller.create(createDto, 1, { user: { userId: 7 } });
 
-      expect(service.create).toHaveBeenCalledWith(createDto);
+      expect(service.create).toHaveBeenCalledWith(createDto, 1, 7);
       expect(result).toEqual(expectedResult);
     });
   });
