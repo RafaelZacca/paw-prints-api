@@ -8,6 +8,7 @@ import { PetImagesModule } from './../src/pet-images/pet-images.module';
 import { MedicalRecordsModule } from './../src/medical-records/medical-records.module';
 import { JwtStrategy } from './../src/auth/strategies/jwt.strategy';
 import { PrismaService } from './../src/shared/prisma/prisma.service';
+import { applyGlobalValidation } from './../src/shared/validation/global-validation';
 
 const JWT_SECRET = 'e2e-secret';
 
@@ -111,6 +112,7 @@ describe('Pet images and medical records ownership (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
+    applyGlobalValidation(app);
     await app.init();
     // Listen once on a fixed loopback address so supertest reuses this server (see pets.e2e-spec.ts).
     await app.listen(0, '127.0.0.1');
@@ -203,14 +205,15 @@ describe('Pet images and medical records ownership (e2e)', () => {
       expect(store.prisma.medicalRecord.create).not.toHaveBeenCalled();
     });
 
-    it.each(routes)('%s accepts a whole-number string petId', async (route, body) => {
-      const res = await request(server())
-        .post(route)
-        .set('Authorization', `Bearer ${tokenA}`)
-        .send(body(String(a1.id)))
-        .expect(201);
+    it.each(routes)('%s rejects a string petId, even a whole-number one', async (route, body) => {
+      for (const petId of [String(a1.id), '007']) {
+        const res = await request(server()).post(route).set('Authorization', `Bearer ${tokenA}`).send(body(petId)).expect(400);
 
-      expect((res.body as { petId: unknown }).petId).toBe(a1.id);
+        expect(res.body).toEqual({ message: 'Validation failed (petId must be an integer)', error: 'Bad Request', statusCode: 400 });
+      }
+      expect(store.prisma.pet.findFirst).not.toHaveBeenCalled();
+      expect(store.prisma.petImage.create).not.toHaveBeenCalled();
+      expect(store.prisma.medicalRecord.create).not.toHaveBeenCalled();
     });
   });
 

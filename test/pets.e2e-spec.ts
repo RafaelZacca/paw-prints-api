@@ -6,6 +6,7 @@ import { App } from 'supertest/types';
 import { PetsModule } from './../src/pets/pets.module';
 import { JwtStrategy } from './../src/auth/strategies/jwt.strategy';
 import { PrismaService } from './../src/shared/prisma/prisma.service';
+import { applyGlobalValidation } from './../src/shared/validation/global-validation';
 
 const JWT_SECRET = 'e2e-secret';
 
@@ -93,6 +94,7 @@ describe('Pets ownership (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
+    applyGlobalValidation(app);
     await app.init();
     // Listen once on a fixed loopback address so supertest reuses this server. Without it, supertest opens a new
     // random port per request, which occasionally collided with another local listener (flaky "Parse Error").
