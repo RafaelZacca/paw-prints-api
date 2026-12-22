@@ -3,6 +3,7 @@ import { UnauthorizedException } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { PrismaService } from '../shared/prisma/prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
+import { UserProfileDto } from './dto/user-profile.dto';
 
 describe('UsersService', () => {
   let service: UsersService;
@@ -113,6 +114,7 @@ describe('UsersService', () => {
 
       const result = await service.findOne(1);
 
+      expect(result).toBeInstanceOf(UserProfileDto);
       expect(Object.keys(result).sort()).toEqual(['createdAt', 'email', 'id', 'image', 'name', 'petQuantity']);
       expect(result).toEqual({ id: 1, name: 'Test User', email: 'test@example.com', image: 'test.png', createdAt, petQuantity: 2 });
     });

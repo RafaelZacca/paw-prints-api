@@ -41,6 +41,13 @@ export class UsersService {
       throw new UnauthorizedException();
     }
     // Copied one by one, so nothing else on the row reaches the response.
-    return { id: user.id, name: user.name, email: user.email, image: user.image, createdAt: user.createdAt, petQuantity: user._count.pets };
+    return new UserProfileDto({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      image: user.image,
+      createdAt: user.createdAt,
+      petQuantity: user._count.pets,
+    });
   }
 }

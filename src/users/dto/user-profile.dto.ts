@@ -9,4 +9,14 @@ export class UserProfileDto {
   readonly image: string | null;
   readonly createdAt: Date;
   readonly petQuantity: number;
+
+  // Each field is assigned by name, so an object with extra keys passed here can't add them to the response.
+  constructor(profile: { id: number; name: string; email: string; image: string | null; createdAt: Date; petQuantity: number }) {
+    this.id = profile.id;
+    this.name = profile.name;
+    this.email = profile.email;
+    this.image = profile.image;
+    this.createdAt = profile.createdAt;
+    this.petQuantity = profile.petQuantity;
+  }
 }
