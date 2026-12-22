@@ -64,7 +64,7 @@ cp .env.example .env
 
 `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` and `POSTGRES_PORT` are used by Docker Compose only.
 
-**Where the values come from.** When started from the project root, the API loads `.env` if it exists. A variable that is already set in the environment (even to an empty value) wins over the one in `.env`. A missing `.env` is fine when the variables come from the environment, as they do in Docker.
+**Where the values come from.** When started from the project root, the API loads `.env` if it exists. A variable that is already set in the environment (even to an empty value) wins over the one in `.env`. A missing `.env` is fine when the variables come from the environment, as they do in Docker. A `.env` that exists but can't be read (for example, no read permission) is not treated as missing: it stops startup with one `[Config]` line and exit code 1.
 
 **Fail fast.** The API checks its configuration before it starts. An unset, empty or whitespace-only required variable, or an unknown `PLATFORM`, stops the process with exit code 1 and one message that names every problem, never their values:
 
