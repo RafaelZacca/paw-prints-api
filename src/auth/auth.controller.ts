@@ -1,7 +1,9 @@
 import { Controller, Get, Inject, UseGuards, Req, Res } from '@nestjs/common';
 import { AuthService } from './auth.service';
-import { AuthGuard } from '@nestjs/passport';
 import { APP_CONFIG, AppConfig } from '../shared/config/app-config';
+import { GoogleSignInGuard } from './guards/google-sign-in.guard';
+import { GoogleCallbackGuard, GoogleCallbackRequest } from './guards/google-callback.guard';
+import { loginRedirectUrl } from './login-redirect';
 
 @Controller('auth')
 export class AuthController {
@@ -11,23 +13,17 @@ export class AuthController {
   ) {}
 
   @Get('google')
-  @UseGuards(AuthGuard('google'))
+  @UseGuards(GoogleSignInGuard)
   googleAuth() {
     // Passport will handle redirection automatically
   }
 
   @Get('google/callback')
-  @UseGuards(AuthGuard('google'))
-  async googleAuthRedirect(@Req() req, @Res() res) {
+  @UseGuards(GoogleCallbackGuard)
+  async googleAuthRedirect(@Req() req: GoogleCallbackRequest, @Res() res) {
     const { access_token } = await this.authService.googleLogin(req.user);
 
-    if (this.config.platform === 'mobile') {
-      const mobileRedirectUrl = `${this.config.loginRedirectUrls[this.config.platform]}://callback?token=${access_token}`;
-
-      return res.redirect(mobileRedirectUrl);
-    } else {
-      const webRedirectUrl = `${this.config.loginRedirectUrls[this.config.platform]}/auth/callback?token=${access_token}`;
-      return res.redirect(webRedirectUrl);
-    }
+    // signInPlatform comes from the verified sign-in state (GoogleCallbackGuard), not from PLATFORM.
+    return res.redirect(loginRedirectUrl(this.config, req.signInPlatform, access_token));
   }
 }
