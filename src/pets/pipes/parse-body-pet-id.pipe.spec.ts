@@ -19,7 +19,7 @@ describe('ParseBodyPetIdPipe', () => {
     expect(() => pipe.transform(value)).toThrow(new BadRequestException('Validation failed (petId is required)'));
   });
 
-  it.each(['abc', 1.5, '1.5', '', '12abc', ' 5', true, {}, []])('should reject the non-integer petId %p with 400', (value) => {
+  it.each(['abc', 1.5, '1.5', '', '12abc', ' 5', '1e3', '+5', true, {}, []])('should reject the non-integer petId %p with 400', (value) => {
     expect(() => pipe.transform(value)).toThrow(new BadRequestException('Validation failed (petId must be an integer)'));
   });
 
