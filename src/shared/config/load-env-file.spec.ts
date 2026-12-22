@@ -16,7 +16,11 @@ function loadInChildProcess(envFile: string, env: Record<string, string>): Recor
     const keys = ['SPEC_A', 'SPEC_B', 'SPEC_C'];
     console.log(JSON.stringify(Object.fromEntries(keys.map((key) => [key, process.env[key] ?? null]))));
   `;
-  const result = spawnSync(process.execPath, ['-r', 'ts-node/register/transpile-only', '-e', script, envFile], { env, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, ['-r', require.resolve('ts-node/register/transpile-only'), '-e', script, envFile], {
+    // ts-node and the tsconfig are resolved from this repo, so the spec does not depend on the working directory.
+    env: { ...env, TS_NODE_PROJECT: join(__dirname, '..', '..', '..', 'tsconfig.json') },
+    encoding: 'utf8',
+  });
   if (result.status !== 0) {
     throw new Error(result.stderr);
   }
