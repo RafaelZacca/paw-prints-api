@@ -34,7 +34,7 @@ describe('MedicalRecordsController', () => {
   });
 
   describe('create', () => {
-    it('should call MedicalRecordsService.create with correct dto', async () => {
+    it('should call MedicalRecordsService.create with the dto, its petId and the token owner', async () => {
       const createDto: CreateMedicalRecordDto = {
         petId: 1,
         title: 'Cold vaccine',
@@ -48,9 +48,9 @@ describe('MedicalRecordsController', () => {
 
       (service.create as jest.Mock).mockResolvedValue(expectedResult);
 
-      const result = await controller.create(createDto);
+      const result = await controller.create(createDto, { user: { userId: 7 } });
 
-      expect(service.create).toHaveBeenCalledWith(createDto);
+      expect(service.create).toHaveBeenCalledWith(createDto, 1, 7);
       expect(result).toEqual(expectedResult);
     });
   });
