@@ -14,9 +14,10 @@ describe('AuthController', () => {
     redirect: jest.fn(),
   };
 
-  const requestFrom = (signInPlatform: Platform) => ({
+  const requestFrom = (signInPlatform: Platform, signInNonce?: string) => ({
     user: { email: 'test@example.com', providerId: '12345' },
     signInPlatform,
+    signInNonce,
   });
 
   async function createController(defaultPlatform: Platform): Promise<AuthController> {
@@ -72,5 +73,18 @@ describe('AuthController', () => {
 
     expect(mockAuthService.googleLogin).toHaveBeenCalledWith(request.user);
     expect(mockResponse.redirect).toHaveBeenCalledWith('http://localhost:4200/auth/callback?token=test-token');
+  });
+
+  it.each([
+    ['mobile', 'pawprints://callback?token=test-token&nonce='],
+    ['web', 'http://localhost:4200/auth/callback?token=test-token&nonce='],
+  ] as const)('should echo the sign-in nonce on the %s redirect', async (platform, prefix) => {
+    const controller = await createController('web');
+    const nonce = 'A'.repeat(22);
+    mockAuthService.googleLogin.mockResolvedValue({ access_token: 'test-token' });
+
+    await controller.googleAuthRedirect(requestFrom(platform, nonce), mockResponse as any);
+
+    expect(mockResponse.redirect).toHaveBeenCalledWith(`${prefix}${nonce}`);
   });
 });

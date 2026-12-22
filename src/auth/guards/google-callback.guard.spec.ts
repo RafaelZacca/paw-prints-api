@@ -37,6 +37,29 @@ describe('GoogleCallbackGuard', () => {
     expect(exchange).toHaveBeenCalledTimes(1);
   });
 
+  it('should put the nonce from the state on the request', async () => {
+    const exchange = passportCanActivate();
+    const nonce = 'b_-9'.repeat(32);
+    const request: { query: Record<string, unknown>; signInPlatform?: string; signInNonce?: string } = {
+      query: { code: 'c', state: signInState.create({ platform: 'mobile', nonce }) },
+    };
+
+    await expect(new GoogleCallbackGuard(config(bothUrls), signInState).canActivate(contextFor(request))).resolves.toBe(true);
+
+    expect(request.signInPlatform).toBe('mobile');
+    expect(request.signInNonce).toBe(nonce);
+    expect(exchange).toHaveBeenCalledTimes(1);
+  });
+
+  it('should leave the nonce unset when the sign-in had none', async () => {
+    passportCanActivate();
+    const request: { query: Record<string, unknown>; signInNonce?: string } = { query: { code: 'c', state: signInState.create({ platform: 'web' }) } };
+
+    await new GoogleCallbackGuard(config(bothUrls), signInState).canActivate(contextFor(request));
+
+    expect(request.signInNonce).toBeUndefined();
+  });
+
   it.each([
     ['no state', undefined],
     ['a plain platform name', 'web'],

@@ -20,6 +20,25 @@ describe('login redirect', () => {
     expect(loginRedirectUrl(both, 'web', 'jwt')).toBe('http://localhost:4200/auth/callback?token=jwt');
   });
 
+  it('should add the nonce after the token on mobile', () => {
+    const nonce = 'b_-9'.repeat(32);
+
+    expect(loginRedirectUrl(both, 'mobile', 'jwt', nonce)).toBe(`pawprints://callback?token=jwt&nonce=${nonce}`);
+  });
+
+  it('should add the nonce after the token on web', () => {
+    const nonce = 'A'.repeat(22);
+
+    expect(loginRedirectUrl(both, 'web', 'jwt', nonce)).toBe(`http://localhost:4200/auth/callback?token=jwt&nonce=${nonce}`);
+  });
+
+  it('should encode the nonce so it can never add a parameter', () => {
+    const params = new URL(loginRedirectUrl(both, 'web', 'jwt', 'x&token=evil=1')).searchParams;
+
+    expect(params.getAll('token')).toEqual(['jwt']);
+    expect(params.getAll('nonce')).toEqual(['x&token=evil=1']);
+  });
+
   it('should return the configured base URL', () => {
     expect(loginRedirectBaseUrl(both, 'mobile')).toBe('pawprints');
   });

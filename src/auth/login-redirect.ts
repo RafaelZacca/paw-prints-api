@@ -13,8 +13,13 @@ export function loginRedirectBaseUrl(config: AppConfig, platform: Platform): str
   return base;
 }
 
-/** Where a finished sign-in sends the user: the app's deep link on mobile, the web app's callback page on web. */
-export function loginRedirectUrl(config: AppConfig, platform: Platform, token: string): string {
+/**
+ * Where a finished sign-in sends the user: the app's deep link on mobile, the web app's callback page on web.
+ * The nonce is the client's own value from the signed state. It is base64url only, so encoding leaves it unchanged;
+ * encoding is there so this function can never write a second parameter.
+ */
+export function loginRedirectUrl(config: AppConfig, platform: Platform, token: string, nonce?: string): string {
   const base = loginRedirectBaseUrl(config, platform);
-  return platform === 'mobile' ? `${base}://callback?token=${token}` : `${base}/auth/callback?token=${token}`;
+  const query = nonce === undefined ? `token=${token}` : `token=${token}&nonce=${encodeURIComponent(nonce)}`;
+  return platform === 'mobile' ? `${base}://callback?${query}` : `${base}/auth/callback?${query}`;
 }

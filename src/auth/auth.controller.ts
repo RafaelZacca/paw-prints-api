@@ -23,7 +23,7 @@ export class AuthController {
   async googleAuthRedirect(@Req() req: GoogleCallbackRequest, @Res() res) {
     const { access_token } = await this.authService.googleLogin(req.user);
 
-    // signInPlatform comes from the verified sign-in state (GoogleCallbackGuard), not from PLATFORM.
-    return res.redirect(loginRedirectUrl(this.config, req.signInPlatform, access_token));
+    // signInPlatform comes from the verified sign-in state (GoogleCallbackGuard), not from PLATFORM; so does signInNonce.
+    return res.redirect(loginRedirectUrl(this.config, req.signInPlatform, access_token, req.signInNonce));
   }
 }

@@ -17,11 +17,13 @@ export interface GoogleCallbackRequest {
   user: unknown;
   /** Platform from the verified sign-in state. */
   signInPlatform: Platform;
+  /** Nonce from the verified sign-in state, when the client sent one. */
+  signInNonce?: string;
 }
 
 /**
  * Finishes the Google sign-in. The state must be one the API signed (and not expired) before the code is exchanged
- * with Google, so a forged callback creates no user and issues no token. The platform it holds is put on the request.
+ * with Google, so a forged callback creates no user and issues no token. The platform and nonce it holds are put on the request.
  */
 @Injectable()
 export class GoogleCallbackGuard extends AuthGuard('google') {
@@ -43,6 +45,7 @@ export class GoogleCallbackGuard extends AuthGuard('google') {
     // The configuration may have changed since the state was signed.
     loginRedirectBaseUrl(this.config, signIn.platform);
     request.signInPlatform = signIn.platform;
+    request.signInNonce = signIn.nonce;
     // The code exchange with Google happens only here.
     return (await super.canActivate(context)) as boolean;
   }
