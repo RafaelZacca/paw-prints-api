@@ -31,6 +31,15 @@ const INVALID_STATE_BODY = { message: 'state must be one of: web, mobile', error
 const FORGED_STATE_BODY = { message: 'Invalid or expired sign-in state', error: 'Bad Request', statusCode: 400 };
 const MOBILE_NOT_CONFIGURED_BODY = { message: 'Sign-in for mobile is not configured', error: 'Bad Request', statusCode: 400 };
 const GOOGLE_FAILED_BODY = { message: 'Google sign-in failed', error: 'Unauthorized', statusCode: 401 };
+const NONCE_RULE_BODY = { message: 'nonce must be 22 to 128 characters from A-Z, a-z, 0-9, - and _', error: 'Bad Request', statusCode: 400 };
+const NO_CODE_BODY = { message: 'Sign-in callback has no authorization code', error: 'Bad Request', statusCode: 400 };
+
+/** Client nonces: the shortest allowed, and the longest allowed using `-` and `_`. */
+const N1 = 'A'.repeat(22);
+const N2 = 'b_-9'.repeat(32);
+
+/** The query parameters of a redirect, for the web URL and the app's custom scheme alike. */
+const redirectParams = (location: string) => new URL(location).searchParams;
 
 const googleProfile = {
   id: 'google-sub-1',
@@ -286,6 +295,170 @@ describe('Google sign-in (e2e)', () => {
 
       await http().get('/users/me').set('Authorization', `Bearer ${state}`).expect(401);
       expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('sign-in nonce', () => {
+    beforeEach(() => createApp());
+
+    const verifyState = (state: string) => new JwtService({ secret: JWT_SECRET }).verify(state, { audience: SIGN_IN_STATE_AUDIENCE });
+
+    it.each(['mobile', 'web'])('should keep the nonce inside the signed state sent to Google for %s', async (platform) => {
+      const state = await startSignIn(`?state=${platform}&nonce=${N1}`);
+
+      expect(state).not.toBe(N1);
+      expect(state).not.toBe(platform);
+      expect(verifyState(state)).toMatchObject({ platform, nonce: N1 });
+    });
+
+    it.each([
+      ['mobile', MOBILE_CALLBACK],
+      ['web', WEB_CALLBACK],
+    ])('should echo the nonce byte for byte on the %s redirect', async (platform, prefix) => {
+      const state = await startSignIn(`?state=${platform}&nonce=${N2}`);
+
+      const response = await finishSignIn(state).expect(302);
+      const location: string = response.headers.location;
+
+      expect(location.startsWith(prefix)).toBe(true);
+      expect(location.endsWith(`&nonce=${N2}`)).toBe(true);
+      const params = redirectParams(location);
+      expect(params.getAll('nonce')).toEqual([N2]);
+      expect(params.getAll('token')).toHaveLength(1);
+      expect(new JwtService({ secret: JWT_SECRET }).verify(params.get('token') as string)).toMatchObject({ userId: 7, email: 'ada@e2e.test' });
+      expect(location).not.toMatch(/[\r\n]/);
+    });
+
+    it('should return each sign-in with its own nonce, finished in reverse order', async () => {
+      const mobileState = await startSignIn(`?state=mobile&nonce=${N1}`);
+      const webState = await startSignIn(`?state=web&nonce=${N2}`);
+
+      const web = await finishSignIn(webState).expect(302);
+      const mobile = await finishSignIn(mobileState).expect(302);
+
+      expect(redirectParams(web.headers.location).getAll('nonce')).toEqual([N2]);
+      expect(web.headers.location).not.toContain(N1);
+      expect(redirectParams(mobile.headers.location).getAll('nonce')).toEqual([N1]);
+      expect(mobile.headers.location).not.toContain(N2);
+    });
+
+    it("should carry the attacker's nonce on a callback the attacker started, never the victim's", async () => {
+      const victimNonce = N1;
+      const attackerState = await startSignIn(`?state=mobile&nonce=${N2}`);
+
+      // The attacker's unused callback link, opened by the victim.
+      const response = await finishSignIn(attackerState).expect(302);
+
+      const returned = redirectParams(response.headers.location).get('nonce');
+      expect(returned).toBe(N2);
+      expect(returned).not.toBe(victimNonce);
+    });
+
+    describe('with a state edited or re-signed to carry another nonce', () => {
+      const base64url = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+      it.each([
+        [
+          'the payload edited, header and signature kept',
+          (state: string) => {
+            const [header, payload, signature] = state.split('.');
+            const claims = JSON.parse(Buffer.from(payload, 'base64url').toString()) as Record<string, unknown>;
+            return [header, base64url({ ...claims, nonce: N2 }), signature].join('.');
+          },
+        ],
+        [
+          'a state signed with another secret',
+          () =>
+            new JwtService({ secret: 'not-the-e2e-secret' }).sign({ platform: 'mobile', nonce: N2 }, { audience: SIGN_IN_STATE_AUDIENCE, expiresIn: '10m' }),
+        ],
+        [
+          'an unsigned state (alg none)',
+          () => {
+            const now = Math.floor(Date.now() / 1000);
+            return `${base64url({ alg: 'none', typ: 'JWT' })}.${base64url({ platform: 'mobile', nonce: N2, aud: SIGN_IN_STATE_AUDIENCE, iat: now, exp: now + 600 })}.`;
+          },
+        ],
+      ])('should answer 400 to %s, before Google is contacted', async (_label, forge) => {
+        const genuine = await startSignIn(`?state=mobile&nonce=${N1}`);
+
+        const response = await finishSignIn(forge(genuine)).expect(400);
+
+        expect(response.body).toEqual(FORGED_STATE_BODY);
+        expect(response.headers.location).toBeUndefined();
+        expect(response.text).not.toContain('token');
+        expect(exchange).not.toHaveBeenCalled();
+        expect(prisma.user.create).not.toHaveBeenCalled();
+      });
+    });
+
+    it.each([
+      ['an empty value', 'nonce='],
+      ['a bare parameter', 'nonce'],
+      ['21 characters', `nonce=${'Zq7'.repeat(7)}`],
+      ['129 characters', `nonce=${'Zq7'.repeat(43)}`],
+      ['a repeated parameter', `nonce=${N1}&nonce=${N1}`],
+      ['an injected parameter', `nonce=abc%26token%3Devil${N1}`],
+      ['CR LF', `nonce=%0d%0a${N1}`],
+      ['a space', `nonce=${N1}%20`],
+      ['a dot', `nonce=${N1}.`],
+      ['a slash', `nonce=${N1}/`],
+      ['a raw plus', `nonce=${N1}+`],
+      ['an encoded plus', `nonce=${N1}%2B`],
+      ['an equals sign', `nonce=${N1}=`],
+    ])('should answer 400 to a nonce with %s, without redirecting or echoing it', async (_label, nonceQuery) => {
+      const response = await http().get(`/auth/google?state=web&${nonceQuery}`).expect(400);
+
+      expect(response.body).toEqual(NONCE_RULE_BODY);
+      expect(response.headers.location).toBeUndefined();
+      expect(response.text).not.toContain(N1);
+      expect(response.text).not.toContain('Zq7');
+      expect(response.text).not.toContain('evil');
+    });
+
+    it.each([
+      ['mobile', MOBILE_CALLBACK],
+      ['web', WEB_CALLBACK],
+    ])('should leave a %s sign-in without a nonce unchanged', async (platform, prefix) => {
+      const state = await startSignIn(`?state=${platform}`);
+
+      expect(verifyState(state)).not.toHaveProperty('nonce');
+      const response = await finishSignIn(state).expect(302);
+
+      const location: string = response.headers.location;
+      expect(location.startsWith(prefix)).toBe(true);
+      expect(location.slice(prefix.length)).toMatch(/^[^&]+$/);
+      expect(redirectParams(location).has('nonce')).toBe(false);
+    });
+  });
+
+  describe('callback without an authorization code', () => {
+    beforeEach(() => createApp());
+
+    it.each([
+      ['no code', ''],
+      ['an empty code', '&code='],
+      ['a bare code parameter', '&code'],
+      ['a repeated code', '&code=a&code=b'],
+    ])('should answer 400 to a valid state with %s, without going back to Google', async (_label, codeQuery) => {
+      const state = await startSignIn('?state=web');
+
+      const response = await http().get(`/auth/google/callback?state=${state}${codeQuery}`).expect(400);
+
+      expect(response.body).toEqual(NO_CODE_BODY);
+      expect(response.headers.location).toBeUndefined();
+      expect(exchange).not.toHaveBeenCalled();
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['no state', ''],
+      ['a forged state', '?state=https://evil.example'],
+    ])('should still report %s first when there is no code either', async (_label, query) => {
+      const response = await http().get(`/auth/google/callback${query}`).expect(400);
+
+      expect(response.body).toEqual(FORGED_STATE_BODY);
+      expect(response.headers.location).toBeUndefined();
+      expect(exchange).not.toHaveBeenCalled();
     });
   });
 });
