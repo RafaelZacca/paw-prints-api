@@ -37,6 +37,29 @@ describe('GoogleCallbackGuard', () => {
     expect(exchange).toHaveBeenCalledTimes(1);
   });
 
+  it('should put the nonce from the state on the request', async () => {
+    const exchange = passportCanActivate();
+    const nonce = 'b_-9'.repeat(32);
+    const request: { query: Record<string, unknown>; signInPlatform?: string; signInNonce?: string } = {
+      query: { code: 'c', state: signInState.create({ platform: 'mobile', nonce }) },
+    };
+
+    await expect(new GoogleCallbackGuard(config(bothUrls), signInState).canActivate(contextFor(request))).resolves.toBe(true);
+
+    expect(request.signInPlatform).toBe('mobile');
+    expect(request.signInNonce).toBe(nonce);
+    expect(exchange).toHaveBeenCalledTimes(1);
+  });
+
+  it('should leave the nonce unset when the sign-in had none', async () => {
+    passportCanActivate();
+    const request: { query: Record<string, unknown>; signInNonce?: string } = { query: { code: 'c', state: signInState.create({ platform: 'web' }) } };
+
+    await new GoogleCallbackGuard(config(bothUrls), signInState).canActivate(contextFor(request));
+
+    expect(request.signInNonce).toBeUndefined();
+  });
+
   it.each([
     ['no state', undefined],
     ['a plain platform name', 'web'],
@@ -52,6 +75,52 @@ describe('GoogleCallbackGuard', () => {
     );
     expect(exchange).not.toHaveBeenCalled();
     expect(request.signInPlatform).toBeUndefined();
+  });
+
+  it.each([
+    ['no code', undefined],
+    ['an empty code', ''],
+    ['a repeated code', ['a', 'b']],
+    ['an object', { a: 'b' }],
+  ])('should reject a valid state with %s and no error without exchanging anything', async (_label, code) => {
+    const exchange = passportCanActivate();
+    const request: { query: Record<string, unknown>; signInPlatform?: string } = { query: { code, state: signInState.create({ platform: 'web' }) } };
+
+    await expect(new GoogleCallbackGuard(config(bothUrls), signInState).canActivate(contextFor(request))).rejects.toThrow(
+      new BadRequestException('Sign-in callback has no authorization code'),
+    );
+    expect(exchange).not.toHaveBeenCalled();
+    expect(request.signInPlatform).toBeUndefined();
+  });
+
+  it('should reject an empty error with no code as a callback without a code', async () => {
+    const exchange = passportCanActivate();
+    const request = { query: { error: '', state: signInState.create({ platform: 'web' }) } };
+
+    await expect(new GoogleCallbackGuard(config(bothUrls), signInState).canActivate(contextFor(request))).rejects.toThrow(
+      new BadRequestException('Sign-in callback has no authorization code'),
+    );
+    expect(exchange).not.toHaveBeenCalled();
+  });
+
+  it('should let passport answer an error from Google that comes without a code', async () => {
+    const exchange = passportCanActivate();
+    const request = { query: { error: 'access_denied', state: signInState.create({ platform: 'web' }) } };
+
+    await expect(new GoogleCallbackGuard(config(bothUrls), signInState).canActivate(contextFor(request))).resolves.toBe(true);
+    expect(exchange).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['no state', undefined],
+    ['a forged state', 'https://evil.example'],
+  ])('should report %s before a missing code', async (_label, state) => {
+    const exchange = passportCanActivate();
+
+    await expect(new GoogleCallbackGuard(config(bothUrls), signInState).canActivate(contextFor({ query: { state } }))).rejects.toThrow(
+      new BadRequestException('Invalid or expired sign-in state'),
+    );
+    expect(exchange).not.toHaveBeenCalled();
   });
 
   it('should reject a valid state for a platform that is no longer configured', async () => {

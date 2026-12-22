@@ -207,6 +207,10 @@ Authorization: Bearer <your_token>
 
 The API never forwards the client's value. It sends Google its own `state`: a JWT signed with `JWT_SECRET` that names the platform and expires after 10 minutes. On `GET /auth/google/callback` the API checks that state before it exchanges the code with Google, then redirects only to the configured URL for that platform (`WEB_REDIRECT_URL` or `MOBILE_REDIRECT_URL`). A missing, forged or expired state gets `400` and no token. If Google refuses the sign-in (for example an invalid or expired code), the callback returns `401` without a token.
 
+**Sign-in nonce (optional).** A client may add `nonce=<value>` to `GET /auth/google`: 22 to 128 characters from `A–Z a–z 0–9 - _`, random (at least 16 random bytes, base64url) and new for every sign-in. The API keeps it inside the signed state and adds it to the final redirect: `<MOBILE_REDIRECT_URL>://callback?token=…&nonce=…` or `<WEB_REDIRECT_URL>/auth/callback?token=…&nonce=…`. The client must store the nonce before leaving and accept the token only if the returned nonce matches the one it stored and has not been used yet. That check is what stops someone from signing a user in to another account with a callback link that user did not start. Without `nonce`, the redirect is unchanged. A malformed `nonce` (empty, repeated, wrong length or other characters) gets `400` and no redirect.
+
+**Callback without a code.** A callback with a valid state but no authorization code (missing, empty or repeated `code`) gets `400` and is not sent back to Google. A callback where Google reports an error still gets `401`.
+
 ## 🧑‍💻 Author
 
 Developed by Rafael Francisco Zacca Romano
