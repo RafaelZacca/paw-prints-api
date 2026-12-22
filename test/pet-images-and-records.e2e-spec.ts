@@ -357,11 +357,16 @@ describe('Pet images and medical records ownership (e2e)', () => {
     });
 
     type Row = [string, string, Record<string, unknown>, string];
+    const invalidCharacters = (route: string, field: string): Row[] => [
+      [route, `${field} with a NUL character`, { [field]: 'a\u0000b' }, `${field} contains invalid characters`],
+      [route, `${field} with an unpaired surrogate`, { [field]: '\ud800' }, `${field} contains invalid characters`],
+    ];
     const requiredString = (route: string, field: string): Row[] => [
       [route, `missing ${field}`, { [field]: undefined }, `${field} is required`],
       [route, `null ${field}`, { [field]: null }, `${field} is required`],
       [route, `empty ${field}`, { [field]: '' }, `${field} is required`],
       [route, `numeric ${field}`, { [field]: 123 }, `${field} must be a string`],
+      ...invalidCharacters(route, field),
     ];
     const oneRuleBroken: Row[] = [
       ...requiredString('/pet-images', 'imageBase64'),
@@ -371,6 +376,9 @@ describe('Pet images and medical records ownership (e2e)', () => {
       ['/medical-records', 'week date', { date: '2023-W01' }, 'date must be an ISO 8601 date'],
       ['/medical-records', 'basic-format date', { date: '20230101' }, 'date must be an ISO 8601 date'],
       ['/medical-records', 'numeric imageBase64', { imageBase64: 5 }, 'imageBase64 must be a string'],
+      ...invalidCharacters('/medical-records', 'imageBase64'),
+      ['/medical-records', 'imageBase64 that is only a NUL character', { imageBase64: '\u0000' }, 'imageBase64 contains invalid characters'],
+      ['/pet-images', 'imageBase64 that is only a NUL character', { imageBase64: '\u0000' }, 'imageBase64 contains invalid characters'],
     ];
 
     it.each(oneRuleBroken)('%s returns a single-message 400 for a %s and never touches the database (AC3, AC6)', async (route, _label, change, message) => {
@@ -400,7 +408,7 @@ describe('Pet images and medical records ownership (e2e)', () => {
       expectNoDatabaseCall();
     });
 
-    const values: unknown[] = [123, null, true, {}, [], 'x', ''];
+    const values: unknown[] = [123, null, true, {}, [], 'x', '', 'a\u0000b', '\ud800'];
     const fieldsByRoute: [string, string[]][] = [
       ['/pet-images', ['petId', 'imageBase64']],
       ['/medical-records', ['petId', 'title', 'type', 'description', 'imageBase64', 'date']],

@@ -1,8 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { ValidationError } from 'class-validator';
 
-/** When a field breaks several rules, the first of these that failed is reported: presence, then type. */
-const CONSTRAINT_PRIORITY = ['isDefined', 'isNotEmpty', 'isString', 'isInt'];
+/** When a field breaks several rules, the first of these that failed is reported: presence, then type, then characters. */
+const CONSTRAINT_PRIORITY = ['isDefined', 'isNotEmpty', 'isString', 'isInt', 'isStorableText'];
 
 function violationOf(error: ValidationError): string {
   const constraints = error.constraints ?? {};

@@ -41,6 +41,12 @@ describe('CreatePetImageDto', () => {
     await expect(validate({ petId: 1, imageBase64: 5 })).rejects.toThrow(new BadRequestException('Validation failed (imageBase64 must be a string)'));
   });
 
+  it.each(['\u0000', 'AAA\u0000', '\ud800'])('should reject an imageBase64 the database cannot store (%p) with 400', async (value) => {
+    await expect(validate({ petId: 1, imageBase64: value })).rejects.toThrow(
+      new BadRequestException('Validation failed (imageBase64 contains invalid characters)'),
+    );
+  });
+
   it('should report both fields of an empty body in dto order', async () => {
     await expect(validate({})).rejects.toThrow(new BadRequestException('Validation failed (petId is required; imageBase64 is required)'));
   });

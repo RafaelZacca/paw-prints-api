@@ -273,6 +273,8 @@ describe('Pets ownership (e2e)', () => {
         [`null ${field}`, { [field]: null }, `${field} is required`] as [string, Record<string, unknown>, string],
         [`empty ${field}`, { [field]: '' }, `${field} is required`] as [string, Record<string, unknown>, string],
         [`numeric ${field}`, { [field]: 123 }, `${field} must be a string`] as [string, Record<string, unknown>, string],
+        [`${field} with a NUL character`, { [field]: 'a\u0000b' }, `${field} contains invalid characters`] as [string, Record<string, unknown>, string],
+        [`${field} with an unpaired surrogate`, { [field]: '\ud800' }, `${field} contains invalid characters`] as [string, Record<string, unknown>, string],
       ]),
       ['unknown type', { type: 'LIZARD' }, 'type must be one of: DOG, CAT, BIRD, REPTILE, FISH, RODENT, HORSE, COW, SHEEP, GOAT, PIG'],
       ['unknown gender', { gender: 'OTHER' }, 'gender must be one of: MALE, FEMALE'],
@@ -288,6 +290,12 @@ describe('Pets ownership (e2e)', () => {
 
       expect(res.body).toEqual(badRequest(message));
       expectNoWrite();
+    });
+
+    it('accepts text with characters outside the Basic Multilingual Plane (AC8)', async () => {
+      const res = await postPet({ ...mobilePet, name: 'Rex \ud83d\udc36' }).expect(201);
+
+      expect(res.body).toMatchObject({ name: 'Rex \ud83d\udc36' });
     });
 
     it('lists every invalid field in dto order (AC4)', async () => {
@@ -312,7 +320,7 @@ describe('Pets ownership (e2e)', () => {
       expectNoWrite();
     });
 
-    const values: unknown[] = [123, null, true, {}, [], 'x', ''];
+    const values: unknown[] = [123, null, true, {}, [], 'x', '', 'a\u0000b', '\ud800'];
     const matrix = fields.flatMap((field) => values.map((value) => [field, value] as const));
 
     it.each(matrix)('never answers 500 when %s is %p (AC8)', async (field, value) => {

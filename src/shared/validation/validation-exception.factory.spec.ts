@@ -65,6 +65,14 @@ describe('validationExceptionFactory', () => {
     expect(exception.message).toBe('Validation failed (date must be a string)');
   });
 
+  it('should report the string rule before the character rule, and the character rule before the value rule', () => {
+    const notString = fieldError('name', { isStorableText: 'name contains invalid characters', isString: 'name must be a string' });
+    const badCharacters = fieldError('type', { isEnumIgnoringCase: 'type must be one of: DOG, CAT', isStorableText: 'type contains invalid characters' });
+
+    expect(validationExceptionFactory([notString]).message).toBe('Validation failed (name must be a string)');
+    expect(validationExceptionFactory([badCharacters]).message).toBe('Validation failed (type contains invalid characters)');
+  });
+
   it('should fall back to "<field> is invalid" when an error has no constraints', () => {
     const exception = validationExceptionFactory([fieldError('pet', undefined)]);
 
