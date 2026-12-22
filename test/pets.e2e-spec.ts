@@ -296,7 +296,15 @@ describe('Pets ownership (e2e)', () => {
       ['basic-format birthDate', { birthDate: '20230101' }, 'birthDate must be an ISO 8601 date'],
       ['impossible birthDate', { birthDate: '2023-02-30' }, 'birthDate must be an ISO 8601 date'],
       ['birthDate after year 9999 in UTC', { birthDate: '9999-12-31T23:00:00-01:00' }, 'birthDate must be an ISO 8601 date'],
-      ['birthDate before year 0000 in UTC', { birthDate: '0000-01T00:00:00+14:00' }, 'birthDate must be an ISO 8601 date'],
+      ['birthDate before year 0000 in UTC', { birthDate: '0000-01-01T00:00:00+14:00' }, 'birthDate must be an ISO 8601 date'],
+      ['signed-year birthDate', { birthDate: '-2023-01-01' }, 'birthDate must be an ISO 8601 date'],
+      ['plus-signed-year birthDate', { birthDate: '+2023-01-01' }, 'birthDate must be an ISO 8601 date'],
+      ['signed four-digit year birthDate', { birthDate: '-1000-01-01' }, 'birthDate must be an ISO 8601 date'],
+      ['ordinal birthDate', { birthDate: '0000-001' }, 'birthDate must be an ISO 8601 date'],
+      ['year-month birthDate', { birthDate: '9999-12' }, 'birthDate must be an ISO 8601 date'],
+      ['hour-24 birthDate', { birthDate: '2023-01-01T24:00' }, 'birthDate must be an ISO 8601 date'],
+      ['four-digit-fraction birthDate', { birthDate: '2023-01-01T10:00:00.1234Z' }, 'birthDate must be an ISO 8601 date'],
+      ['basic-offset birthDate', { birthDate: '2023-01-01T10:00:00+0300' }, 'birthDate must be an ISO 8601 date'],
     ];
 
     it.each(oneRuleBroken)('returns a single-message 400 for a %s and writes nothing (AC3)', async (_label, change, message) => {
@@ -306,7 +314,15 @@ describe('Pets ownership (e2e)', () => {
       expectNoWrite();
     });
 
-    it.each(['9999-12-31T23:59:59Z', '0000-01T00:00Z', '0001-01T00:00:00+14:00'])('stores the edge birthDate %p (AC8)', async (birthDate) => {
+    it.each([
+      '9999-12-31T23:59:59Z',
+      '0000-01-01T00:00Z',
+      '0001-01-01T00:00:00+14:00',
+      '0000-01-01',
+      '2024-02-29',
+      '2023-01-01T10:00',
+      '2023-01-01T10:00:00.1-03:00',
+    ])('stores the calendar birthDate %p as sent (AC8)', async (birthDate) => {
       const res = await postPet({ ...mobilePet, birthDate }).expect(201);
 
       expect(res.body).toMatchObject({ birthDate: new Date(birthDate).toISOString() });

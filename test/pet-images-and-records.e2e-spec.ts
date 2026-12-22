@@ -395,7 +395,15 @@ describe('Pet images and medical records ownership (e2e)', () => {
       ['/medical-records', 'week date', { date: '2023-W01' }, 'date must be an ISO 8601 date'],
       ['/medical-records', 'basic-format date', { date: '20230101' }, 'date must be an ISO 8601 date'],
       ['/medical-records', 'date after year 9999 in UTC', { date: '9999-12-31T23:00:00-01:00' }, 'date must be an ISO 8601 date'],
-      ['/medical-records', 'date before year 0000 in UTC', { date: '0000-01T00:00:00+14:00' }, 'date must be an ISO 8601 date'],
+      ['/medical-records', 'date before year 0000 in UTC', { date: '0000-01-01T00:00:00+14:00' }, 'date must be an ISO 8601 date'],
+      ['/medical-records', 'signed-year date', { date: '-2023-01-01' }, 'date must be an ISO 8601 date'],
+      ['/medical-records', 'plus-signed-year date', { date: '+2023-01-01' }, 'date must be an ISO 8601 date'],
+      ['/medical-records', 'signed four-digit year date', { date: '-1000-01-01' }, 'date must be an ISO 8601 date'],
+      ['/medical-records', 'ordinal date', { date: '0000-001' }, 'date must be an ISO 8601 date'],
+      ['/medical-records', 'year-month date', { date: '9999-12' }, 'date must be an ISO 8601 date'],
+      ['/medical-records', 'hour-24 date', { date: '2023-01-01T24:00' }, 'date must be an ISO 8601 date'],
+      ['/medical-records', 'four-digit-fraction date', { date: '2023-01-01T10:00:00.1234Z' }, 'date must be an ISO 8601 date'],
+      ['/medical-records', 'basic-offset date', { date: '2023-01-01T10:00:00+0300' }, 'date must be an ISO 8601 date'],
       ['/medical-records', 'numeric imageBase64', { imageBase64: 5 }, 'imageBase64 must be a string'],
       ...invalidCharacters('/medical-records', 'imageBase64'),
       ['/medical-records', 'imageBase64 that is only a NUL character', { imageBase64: '\u0000' }, 'imageBase64 contains invalid characters'],
@@ -410,7 +418,15 @@ describe('Pet images and medical records ownership (e2e)', () => {
       expectNoDatabaseCall();
     });
 
-    it.each(['9999-12-31T23:59:59Z', '0000-01T00:00Z', '0001-01T00:00:00+14:00'])('/medical-records stores the edge date %p (AC8)', async (date) => {
+    it.each([
+      '9999-12-31T23:59:59Z',
+      '0000-01-01T00:00Z',
+      '0001-01-01T00:00:00+14:00',
+      '0000-01-01',
+      '2024-02-29',
+      '2023-01-01T10:00',
+      '2023-01-01T10:00:00.1-03:00',
+    ])('/medical-records stores the calendar date %p as sent (AC8)', async (date) => {
       const res = await post('/medical-records', { ...mobileRecord(a1.id), date }).expect(201);
 
       expect(res.body).toMatchObject({ date: new Date(date).toISOString() });
