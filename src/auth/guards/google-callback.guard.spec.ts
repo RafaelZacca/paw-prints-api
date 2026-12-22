@@ -77,6 +77,52 @@ describe('GoogleCallbackGuard', () => {
     expect(request.signInPlatform).toBeUndefined();
   });
 
+  it.each([
+    ['no code', undefined],
+    ['an empty code', ''],
+    ['a repeated code', ['a', 'b']],
+    ['an object', { a: 'b' }],
+  ])('should reject a valid state with %s and no error without exchanging anything', async (_label, code) => {
+    const exchange = passportCanActivate();
+    const request: { query: Record<string, unknown>; signInPlatform?: string } = { query: { code, state: signInState.create({ platform: 'web' }) } };
+
+    await expect(new GoogleCallbackGuard(config(bothUrls), signInState).canActivate(contextFor(request))).rejects.toThrow(
+      new BadRequestException('Sign-in callback has no authorization code'),
+    );
+    expect(exchange).not.toHaveBeenCalled();
+    expect(request.signInPlatform).toBeUndefined();
+  });
+
+  it('should reject an empty error with no code as a callback without a code', async () => {
+    const exchange = passportCanActivate();
+    const request = { query: { error: '', state: signInState.create({ platform: 'web' }) } };
+
+    await expect(new GoogleCallbackGuard(config(bothUrls), signInState).canActivate(contextFor(request))).rejects.toThrow(
+      new BadRequestException('Sign-in callback has no authorization code'),
+    );
+    expect(exchange).not.toHaveBeenCalled();
+  });
+
+  it('should let passport answer an error from Google that comes without a code', async () => {
+    const exchange = passportCanActivate();
+    const request = { query: { error: 'access_denied', state: signInState.create({ platform: 'web' }) } };
+
+    await expect(new GoogleCallbackGuard(config(bothUrls), signInState).canActivate(contextFor(request))).resolves.toBe(true);
+    expect(exchange).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['no state', undefined],
+    ['a forged state', 'https://evil.example'],
+  ])('should report %s before a missing code', async (_label, state) => {
+    const exchange = passportCanActivate();
+
+    await expect(new GoogleCallbackGuard(config(bothUrls), signInState).canActivate(contextFor({ query: { state } }))).rejects.toThrow(
+      new BadRequestException('Invalid or expired sign-in state'),
+    );
+    expect(exchange).not.toHaveBeenCalled();
+  });
+
   it('should reject a valid state for a platform that is no longer configured', async () => {
     const exchange = passportCanActivate();
     const request = { query: { code: 'c', state: signInState.create({ platform: 'mobile' }) } };
