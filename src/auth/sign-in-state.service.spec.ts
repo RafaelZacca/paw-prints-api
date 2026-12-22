@@ -40,6 +40,12 @@ describe('SignInStateService', () => {
     ['an expired state', new JwtService({ secret }).sign({ platform: 'web', exp: Math.floor(Date.now() / 1000) - 60 }, { audience: SIGN_IN_STATE_AUDIENCE })],
     ['an unknown platform', jwtService.sign({ platform: 'desktop' }, { audience: SIGN_IN_STATE_AUDIENCE })],
     ['a state without a platform', jwtService.sign({}, { audience: SIGN_IN_STATE_AUDIENCE })],
+    ['a state signed with HS512', jwtService.sign({ platform: 'web' }, { audience: SIGN_IN_STATE_AUDIENCE, algorithm: 'HS512', expiresIn: '10m' })],
+    ['a state without exp', new JwtService({ secret }).sign({ platform: 'web' }, { audience: SIGN_IN_STATE_AUDIENCE })],
+    [
+      'a state issued more than 10 minutes ago with a later exp',
+      jwtService.sign({ platform: 'web', iat: Math.floor(Date.now() / 1000) - 11 * 60 }, { audience: SIGN_IN_STATE_AUDIENCE }),
+    ],
   ])('should return null for %s', (_label, token) => {
     expect(service.verify(token)).toBeNull();
   });
