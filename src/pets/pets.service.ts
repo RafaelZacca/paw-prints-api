@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../shared/prisma/prisma.service';
 import { CreatePetDto } from './dto/create-pet.dto';
 import { Pet } from './entities/pet.entity';
-import { PetGender, PetTypes, Prisma } from '@prisma/client';
+import { PetGender, PetTypes, Prisma } from '../generated/prisma/client';
 
 export const OWNER_ID_ERROR = 'PetsService: owner id must be a positive integer';
 

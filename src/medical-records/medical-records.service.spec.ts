@@ -4,7 +4,7 @@ import { MedicalRecordsService } from './medical-records.service';
 import { PrismaService } from '../shared/prisma/prisma.service';
 import { OWNER_ID_ERROR, PetsService } from '../pets/pets.service';
 import { CreateMedicalRecordDto } from './dto/create-medical-record.dto';
-import { MedicalRecordTypes } from '@prisma/client';
+import { MedicalRecordTypes } from '../generated/prisma/client';
 
 describe('MedicalRecordsService', () => {
   let service: MedicalRecordsService;
