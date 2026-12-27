@@ -10,6 +10,7 @@ import { MedicalRecordsModule } from './../src/medical-records/medical-records.m
 import { MedicalRecordsService } from './../src/medical-records/medical-records.service';
 import { JwtStrategy } from './../src/auth/strategies/jwt.strategy';
 import { PrismaService } from './../src/shared/prisma/prisma.service';
+import { PrismaModule } from './../src/shared/prisma/prisma.module';
 import { applyGlobalValidation } from './../src/shared/validation/global-validation';
 
 const JWT_SECRET = 'e2e-secret';
@@ -115,8 +116,8 @@ describe('Pet images and medical records ownership (e2e)', () => {
     store.seedRecord(b1.id);
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [PetsModule, PetImagesModule, MedicalRecordsModule],
-      providers: [JwtStrategy, PrismaService],
+      imports: [PrismaModule, PetsModule, PetImagesModule, MedicalRecordsModule],
+      providers: [JwtStrategy],
     })
       .overrideProvider(PrismaService)
       .useValue(store.prisma)

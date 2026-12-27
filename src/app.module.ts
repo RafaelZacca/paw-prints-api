@@ -7,9 +7,10 @@ import { PetsModule } from './pets/pets.module';
 import { MedicalRecordsModule } from './medical-records/medical-records.module';
 import { PetImagesModule } from './pet-images/pet-images.module';
 import { AppConfigModule } from './shared/config/app-config.module';
+import { PrismaModule } from './shared/prisma/prisma.module';
 
 @Module({
-  imports: [AppConfigModule, UsersModule, AuthModule, PetsModule, MedicalRecordsModule, PetImagesModule],
+  imports: [AppConfigModule, PrismaModule, UsersModule, AuthModule, PetsModule, MedicalRecordsModule, PetImagesModule],
   controllers: [AppController],
   providers: [AppService],
 })

@@ -45,4 +45,8 @@ describe('AppController (e2e)', () => {
     expect(new JwtService({ secret: process.env.JWT_SECRET }).verify(token)).toMatchObject({ userId: 1, email: 'a@e2e.test' });
     expect(() => new JwtService({ secret: 'some-other-secret' }).verify(token)).toThrow();
   });
+
+  it('builds one PrismaService for the whole app, so every module shares one database client and pool', () => {
+    expect(app.get(PrismaService, { strict: false, each: true })).toHaveLength(1);
+  });
 });
