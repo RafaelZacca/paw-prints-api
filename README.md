@@ -17,6 +17,7 @@ A backend REST API built with **NestJS**, **Prisma**, and **PostgreSQL**, design
 ```bash
 src/
 ├── auth/               # Authentication (Google + JWT)
+├── generated/prisma/   # Prisma client, created by npm install / npx prisma generate (not committed)
 ├── pets/               # Pet-related endpoints
 ├── pet-images/         # Pet image uploads
 ├── medical-records/    # Medical record endpoints
@@ -44,6 +45,8 @@ cd paw-prints-api
 npm install
 ```
 
+`npm install` also generates the Prisma client into `src/generated/prisma`. After changing `prisma/schema.prisma` (or pulling a change to it), run `npx prisma generate` to regenerate it.
+
 ### 3. Configure Environment Variables
 
 Copy the template to `.env` at the root of the project:
@@ -68,7 +71,7 @@ cp .env.example .env
 
 `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` and `POSTGRES_PORT` are used by Docker Compose only.
 
-**Where the values come from.** When started from the project root, the API loads `.env` if it exists. A variable that is already set in the environment (even to an empty value) wins over the one in `.env`. A missing `.env` is fine when the variables come from the environment, as they do in Docker. A `.env` that exists but can't be read (for example, no read permission) is not treated as missing: it stops startup with one `[Config]` line and exit code 1.
+**Where the values come from.** The API reads only the `.env` in the directory it is started from (the project root, when you follow these steps), and loads it if it exists. Starting it from another directory does not pick up the project's `.env`. A variable that is already set in the environment (even to an empty value) wins over the one in `.env`. A missing `.env` is fine when the variables come from the environment, as they do in Docker. A `.env` that exists but can't be read (for example, no read permission) is not treated as missing: it stops startup with one `[Config]` line and exit code 1. The Prisma CLI commands below (`migrate`, `generate`, `studio`) read `DATABASE_URL` from the `.env` in the project root on their own.
 
 **Fail fast.** The API checks its configuration before it starts. An unset, empty or whitespace-only required variable, or an unknown `PLATFORM`, stops the process with exit code 1 and one message that names every problem, never their values:
 
@@ -169,7 +172,7 @@ npm test             # unit tests
 npm run test:e2e     # end-to-end tests (HTTP requests against the Nest app)
 ```
 
-Neither suite needs a `.env` file, Google credentials or a database. The unit tests stub their dependencies. The e2e suite stubs the database and uses its own fixed, fake configuration from `test/setup-e2e-env.ts`, which overrides anything set in the shell or in `.env`, so it gives the same result on every machine.
+Neither suite needs a `.env` file, Google credentials or a database. The unit tests stub their dependencies. The e2e suite stubs the database and uses its own fixed, fake configuration from `test/setup-e2e-env.ts`, which overrides anything set in the shell or in `.env`, so it gives the same result on every machine. A `.env` in the project root, whatever it contains, does not change the result of either suite.
 
 ## 📦 API Endpoints
 
