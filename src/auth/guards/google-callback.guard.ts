@@ -1,6 +1,7 @@
 import { BadRequestException, ExecutionContext, Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { APP_CONFIG, AppConfig, Platform } from '../../shared/config/app-config';
+import { GoogleUser } from '../google-user';
 import { loginRedirectBaseUrl } from '../login-redirect';
 import { SignInStateService } from '../sign-in-state.service';
 
@@ -19,8 +20,8 @@ function isAuthorizationCode(value: unknown): value is string {
 
 /** The callback request once GoogleCallbackGuard has let it through. */
 export interface GoogleCallbackRequest {
-  /** Set by passport from the Google profile. */
-  user: unknown;
+  /** Set by passport from the Google profile (GoogleStrategy.validate). */
+  user: GoogleUser;
   /** Platform from the verified sign-in state. */
   signInPlatform: Platform;
   /** Nonce from the verified sign-in state, when the client sent one. */
