@@ -211,12 +211,14 @@ It answers `302` to Google's consent page. The `state` Google receives is the AP
 - `400` `Invalid or expired sign-in state`
 - `400` `Sign-in callback has no authorization code`: missing, empty or repeated `code`, and no `error`.
 - `400` `Sign-in for <platform> is not configured`
-- `401` `Google sign-in failed`: Google refused the code, sent an `error` other than `access_denied`, or the profile request failed. The body has `"error":"Unauthorized"`.
+- `401` `Google sign-in failed`: Google refused the code, sent an `error` other than `access_denied`, or the profile request failed or returned no email address. The body has `"error":"Unauthorized"`.
 - `401` with the body `{"message":"Unauthorized","statusCode":401}`: Google sent `error=access_denied`, for example because the user cancelled the sign-in.
 
 ### 👤 Users
 
 **`GET /users/me`** (JWT) answers `200` with exactly these keys: `id` (integer), `name` (string), `email` (string), `image` (picture URL or `null`), `createdAt` (ISO 8601 date-time string) and `petQuantity` (number of the caller's pets). Nothing else is sent: no Google account id and no pet rows.
+
+`name` and `image` come from the Google account and are updated at every sign-in; the email is kept from the first one. `name` is the given and family name (each trimmed, missing parts left out), or Google's display name when both are missing, or the part of the email before `@`, or the full email when that part is empty. `image` is `null` when the Google account has no picture.
 
 ```json
 {
