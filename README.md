@@ -5,8 +5,8 @@ A backend REST API built with **NestJS**, **Prisma**, and **PostgreSQL**, design
 ## 🧩 Features
 
 - 🔐 JWT-based authentication via Google OAuth
-- 🐶 CRUD operations for pets (with support for multiple types and breeds)
-- 📸 Image support (base64-encoded), with default pet photo handling
+- 🐶 Create and list pets (with support for multiple types and breeds)
+- 📸 Pet images sent as base64 text and stored as sent, with default pet photo handling
 - 🏥 Medical records module (vaccines, surgeries, checkups)
 - 📦 Prisma ORM for clean database access
 - ✅ Modular and extensible structure with DTOs, services, and controllers
@@ -20,9 +20,13 @@ src/
 ├── pets/               # Pet-related endpoints
 ├── pet-images/         # Pet image uploads
 ├── medical-records/    # Medical record endpoints
-├── shared/             # Shared like prisma service, etc.
+├── shared/
+│   ├── config/         # Environment loading and validation
+│   ├── prisma/         # Prisma service
+│   └── validation/     # Request validation and error format
 ├── users/              # User-related logic
 └── main.ts             # App bootstrap
+test/                   # End-to-end tests
 ```
 
 ## 🛠️ Setup
@@ -30,8 +34,8 @@ src/
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/your-username/paw-prints-backend.git
-cd paw-prints-backend
+git clone https://github.com/RafaelZacca/paw-prints-api.git
+cd paw-prints-api
 ```
 
 ### 2. Install Dependencies
@@ -169,33 +173,167 @@ Neither suite needs a `.env` file, Google credentials or a database. The unit te
 
 ## 📦 API Endpoints
 
-All endpoints below require JWT authentication unless stated otherwise.
+Routes have no path prefix and no version. CORS allows any origin, and JSON and urlencoded bodies are accepted up to 10 MB. Routes marked JWT need `Authorization: Bearer <token>` (see [Authentication](#-authentication)). The errors every route shares are described once, in [Errors](#-errors).
+
+| Method | Path | Auth | Success |
+|---|---|---|---|
+| `GET` | `/` | None | `200`, text `Hello World!` |
+| `GET` | `/auth/google` | None | `302` to Google |
+| `GET` | `/auth/google/callback` | None (signed `state`) | `302` to the client app with the token |
+| `GET` | `/users/me` | JWT | `200`, the caller's profile |
+| `POST` | `/pets` | JWT | `201`, the new pet |
+| `GET` | `/pets` | JWT | `200`, the caller's pets |
+| `GET` | `/pets/:id` | JWT | `200`, one of the caller's pets |
+| `POST` | `/pet-images` | JWT | `201`, the new image |
+| `POST` | `/medical-records` | JWT | `201`, the new record |
+
+There are no update or delete routes. `GET /` is the default Nest route, kept because the Docker healthcheck calls it.
 
 ### ✅ Auth
 
-- `POST /auth/google` — OAuth callback
+Sign-in is Google OAuth in two steps. Why the state is signed and how a client uses the nonce are explained in [Authentication](#-authentication).
 
-- `GET /auth/profile` — Get current user
+**`GET /auth/google`** starts the sign-in. Query parameters:
+
+| Parameter | Required | Rule |
+|---|---|---|
+| `state` | No | `web` or `mobile`, exactly (lower case). Without it, `PLATFORM` is used. |
+| `nonce` | No | 22 to 128 characters from `A-Z a-z 0-9 - _`. |
+
+It answers `302` to Google's consent page. The `state` Google receives is the API's own signed value (valid for 10 minutes), never the client's. Errors, all `400` with the body `{"message":"…","error":"Bad Request","statusCode":400}`:
+
+- `state must be one of: web, mobile`: unknown, empty or repeated `state`.
+- `nonce must be 22 to 128 characters from A-Z, a-z, 0-9, - and _`
+- `Sign-in for <platform> is not configured`: that platform's redirect variable is unset.
+
+**`GET /auth/google/callback`** is where Google redirects the user's browser at the end of sign-in; clients don't call it directly. Query: `state` (required, the value the API signed), and `code` (exactly one non-empty value) or Google's `error`. It answers `302` to `${WEB_REDIRECT_URL}/auth/callback?token=<jwt>` or `${MOBILE_REDIRECT_URL}://callback?token=<jwt>`, with `&nonce=<nonce>` added when the sign-in started with one. The token is a JWT valid for 30 days. Errors:
+
+- `400` `Invalid or expired sign-in state`
+- `400` `Sign-in callback has no authorization code`: missing, empty or repeated `code`, and no `error`.
+- `400` `Sign-in for <platform> is not configured`
+- `401` `Google sign-in failed`: Google refused the code, sent an `error` other than `access_denied`, or the profile request failed. The body has `"error":"Unauthorized"`.
+- `401` with the body `{"message":"Unauthorized","statusCode":401}`: Google sent `error=access_denied`, for example because the user cancelled the sign-in.
+
+### 👤 Users
+
+**`GET /users/me`** (JWT) answers `200` with exactly these keys: `id` (integer), `name` (string), `email` (string), `image` (picture URL or `null`), `createdAt` (ISO 8601 date-time string) and `petQuantity` (number of the caller's pets). Nothing else is sent: no Google account id and no pet rows.
+
+```json
+{
+  "id": 1,
+  "name": "Ana Souza",
+  "email": "ana@example.com",
+  "image": "https://lh3.googleusercontent.com/a/example",
+  "createdAt": "2026-01-15T12:00:00.000Z",
+  "petQuantity": 2
+}
+```
 
 ### 🐾 Pets
 
-- `POST /pets` — Create a new pet
+**`POST /pets`** (JWT) creates a pet for the caller. Every field is a required string:
 
-- `GET /pets` — Get all pets
+| Field | Rule |
+|---|---|
+| `name` | Text |
+| `description` | Text |
+| `type` | One of `DOG, CAT, BIRD, REPTILE, FISH, RODENT, HORSE, COW, SHEEP, GOAT, PIG`, in any letter case; stored upper-case |
+| `breed` | Text |
+| `birthDate` | ISO 8601 calendar date (`2021-04-10`) or date-time (`2021-04-10T08:30:00Z`, offset optional); returned as a UTC date-time |
+| `gender` | `MALE` or `FEMALE`, in any letter case; stored upper-case |
+| `location` | Text |
 
-- `GET /pets/:id` — Get a single pet
+The owner is the caller, taken from the token. Other keys in the body, such as `userId`, are ignored. It answers `201` with the pet: `id, userId, name, type, breed, birthDate, gender, location, description, createdAt, updatedAt`.
+
+**`GET /pets`** (JWT) answers `200` with an array of the caller's pets only, each with its `images` and `medicalRecords` arrays, or `[]` when there are none.
+
+**`GET /pets/:id`** (JWT) takes an integer `:id` from 1 to 2147483647 and answers `200` with the pet, its `images` and its `medicalRecords`. A pet that does not exist and a pet that belongs to someone else both get `404` `Pet not found` (see [Errors](#-errors)). An invalid `:id` gets `400` `Validation failed (numeric string is expected)` or `400` `Validation failed (id must be between 1 and 2147483647)`.
+
+Example response, with `imageBase64` shortened:
+
+```json
+{
+  "id": 7,
+  "userId": 1,
+  "name": "Luna",
+  "type": "DOG",
+  "breed": "Beagle",
+  "birthDate": "2021-04-10T00:00:00.000Z",
+  "gender": "FEMALE",
+  "location": "Montevideo",
+  "description": "Loves the beach",
+  "createdAt": "2026-01-15T12:05:00.000Z",
+  "updatedAt": "2026-01-15T12:05:00.000Z",
+  "images": [
+    { "id": 3, "petId": 7, "imageBase64": "iVBORw0KGgo", "isDefault": true, "createdAt": "2026-01-15T12:06:00.000Z" }
+  ],
+  "medicalRecords": [
+    {
+      "id": 2,
+      "petId": 7,
+      "title": "Rabies shot",
+      "type": "VACCINE",
+      "description": "Yearly booster",
+      "imageBase64": null,
+      "date": "2026-01-10T00:00:00.000Z",
+      "createdAt": "2026-01-15T12:07:00.000Z"
+    }
+  ]
+}
+```
 
 ### 🖼️ Pet Images
 
-- `POST /pet-images` — Upload image for a pet (first image becomes default)
+**`POST /pet-images`** (JWT) adds an image to one of the caller's pets. Body:
+
+| Field | Rule |
+|---|---|
+| `petId` | Required integer from 1 to 2147483647 |
+| `imageBase64` | Required, non-empty string. Stored as sent; it is not checked to be base64. |
+
+A pet that is missing or belongs to someone else gets `404` `Pet not found`. It answers `201` with the image: `id, petId, imageBase64, isDefault, createdAt`. The pet's first image gets `isDefault: true`, later ones `false`. Other errors: see [Errors](#-errors).
 
 ### 🏥 Medical Records
 
-- `POST /medical-records` — Create medical record for a pet
+**`POST /medical-records`** (JWT) adds a record to one of the caller's pets. Body:
+
+| Field | Rule |
+|---|---|
+| `petId` | Required integer from 1 to 2147483647 |
+| `title` | Required string |
+| `type` | Required, `VACCINE`, `CHECKUP` or `SURGERY`, in any letter case; stored upper-case |
+| `description` | Required string |
+| `imageBase64` | Optional string; an empty string is accepted |
+| `date` | Required, ISO 8601 date as for `birthDate` |
+
+A pet that is missing or belongs to someone else gets `404` `Pet not found`. It answers `201` with the record: `id, petId, title, type, description, imageBase64, date, createdAt`. `imageBase64` is `null` when it was not sent. Other errors: see [Errors](#-errors).
+
+### 🚫 Errors
+
+**Validation (`400`).** An invalid body gets one `400` that lists one violation per invalid field, in the order the fields are listed above, separated by a semicolon and a space. For each field only the first failed rule is reported: presence, then type, then characters, then the value rule (range, enum or date). For example, `POST /medical-records` with `{"petId":"1","type":"XRAY"}` gets:
+
+```json
+{"message":"Validation failed (petId must be an integer; title is required; type must be one of: VACCINE, CHECKUP, SURGERY; description is required; date is required)","error":"Bad Request","statusCode":400}
+```
+
+The messages are `<field> is required`, `<field> must be a string`, `<field> must be an integer`, `<field> must be between 1 and 2147483647`, `<field> contains invalid characters` (a NUL character or an unpaired surrogate), `<field> must be one of: …` and `<field> must be an ISO 8601 date`. Errors on the `:id` path parameter use the same `Validation failed (…)` format. Unknown body keys are ignored, not rejected. Values are not converted, so `"1"` is not an integer.
+
+**Not signed in (`401`).** A JWT route answers `{"message":"Unauthorized","statusCode":401}` when:
+
+- the `Authorization` header is missing or is not `Bearer <token>` (the scheme is accepted in any letter case);
+- the signature does not match `JWT_SECRET`, or the token has expired (tokens last 30 days);
+- the token has no integer `userId` from 1 to 2147483647, or no string `email`;
+- the account no longer exists or its email changed (see the account check in [Authentication](#-authentication)).
+
+The token is checked before the body, so a request without a valid token gets `401` even when its body is invalid.
+
+**Not found (`404`).** `{"message":"Pet not found","error":"Not Found","statusCode":404}` when a pet id in the path or in the body does not exist or belongs to another user. The two cases get the same answer on purpose, so pet ids can't be probed.
+
+**Too large (`413`).** A body over 10 MB is refused with `413`.
 
 ## 🔐 Authentication
 
-This app uses Google OAuth to sign in users. JWT tokens are returned and must be sent with each request:
+This app uses Google OAuth to sign in users. Sign-in ends with a redirect to the client app that carries the JWT in the `token` query parameter (see the [Auth](#-auth) endpoints). The token is valid for 30 days and must be sent on every JWT route:
 
 ```bash
 Authorization: Bearer <your_token>
