@@ -211,7 +211,8 @@ It answers `302` to Google's consent page. The `state` Google receives is the AP
 - `400` `Invalid or expired sign-in state`
 - `400` `Sign-in callback has no authorization code`: missing, empty or repeated `code`, and no `error`.
 - `400` `Sign-in for <platform> is not configured`
-- `401` `Google sign-in failed`: Google refused the code, sent `error`, or the profile request failed. The body has `"error":"Unauthorized"`.
+- `401` `Google sign-in failed`: Google refused the code, sent an `error` other than `access_denied`, or the profile request failed. The body has `"error":"Unauthorized"`.
+- `401` with the body `{"message":"Unauthorized","statusCode":401}`: Google sent `error=access_denied`, for example because the user cancelled the sign-in.
 
 ### 👤 Users
 
