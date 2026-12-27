@@ -6,10 +6,11 @@ import { SignInStateService } from '../sign-in-state.service';
 
 /**
  * Errors passport reports when Google refuses or fails the sign-in: the code exchange (TokenError, InternalOAuthError),
- * an `error` sent back instead of a code (AuthorizationError) or the profile request (UserInfoError).
+ * an `error` sent back instead of a code (AuthorizationError) or the profile request (UserInfoError),
+ * or a profile the API can't sign in with (GoogleProfileError, from the Google strategy).
  * Matched by name, as passport-oauth2 is not a direct dependency of the API.
  */
-const GOOGLE_SIGN_IN_ERRORS = new Set(['TokenError', 'InternalOAuthError', 'AuthorizationError', 'UserInfoError']);
+const GOOGLE_SIGN_IN_ERRORS = new Set(['TokenError', 'InternalOAuthError', 'AuthorizationError', 'UserInfoError', 'GoogleProfileError']);
 
 /** A usable authorization code: exactly one non-empty value. */
 function isAuthorizationCode(value: unknown): value is string {
