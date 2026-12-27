@@ -64,7 +64,7 @@ describe('UsersService', () => {
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
-    it('should write a missing picture as null for a new and a returning user alike', async () => {
+    it('should pass a null picture to both the create and update branches', async () => {
       (prisma.user.upsert as jest.Mock).mockResolvedValueOnce({ ...dto, image: null, id: 1, createdAt });
 
       await service.create({ ...dto, image: null });

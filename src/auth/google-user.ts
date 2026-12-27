@@ -28,7 +28,7 @@ function clean(value: unknown): string {
  * Builds the account details from a Google profile:
  * - email: the first email address. A profile without one throws GoogleProfileError.
  * - name: the given and family names that are present, joined by one space; otherwise Google's display name;
- *   otherwise the part of the email before `@`.
+ *   otherwise the part of the email before `@`, or the whole email when that part is empty.
  * - picture: the first photo URL, or null when there is none.
  */
 export function googleUserFromProfile(profile: Profile): GoogleUser {
@@ -37,7 +37,8 @@ export function googleUserFromProfile(profile: Profile): GoogleUser {
     // Logged by GoogleCallbackGuard, so the message carries no personal data.
     throw new GoogleProfileError('Google profile has no email address');
   }
-  const name = [clean(profile.name?.givenName), clean(profile.name?.familyName)].filter(Boolean).join(' ') || clean(profile.displayName) || email.split('@')[0];
+  const name =
+    [clean(profile.name?.givenName), clean(profile.name?.familyName)].filter(Boolean).join(' ') || clean(profile.displayName) || email.split('@')[0] || email;
   const picture = clean(profile.photos?.[0]?.value) || null;
   return { sub: profile.id, email, name, picture };
 }

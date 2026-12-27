@@ -36,6 +36,10 @@ describe('googleUserFromProfile', () => {
     expect(name).not.toContain('undefined');
   });
 
+  it('should use the whole email when nothing comes before the @', () => {
+    expect(googleUserFromProfile(profile({ emails: [{ value: '@example.com', verified: true }] })).name).toBe('@example.com');
+  });
+
   it('should keep the spaces inside a name part', () => {
     expect(googleUserFromProfile(profile(names('Ana Maria', 'da Souza'))).name).toBe('Ana Maria da Souza');
   });
