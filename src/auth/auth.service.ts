@@ -12,12 +12,10 @@ export class AuthService {
   async googleLogin(googleUser: any): Promise<{ access_token: string }> {
     const { email, sub, name, picture } = googleUser;
 
-    const userName = name ?? email.split('@')[0];
-
     const user = await this.usersService.create({
       email,
       sub,
-      name: userName,
+      name,
       image: picture,
     });
 

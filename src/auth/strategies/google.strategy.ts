@@ -1,7 +1,8 @@
 import { PassportStrategy } from '@nestjs/passport';
 import { Inject, Injectable } from '@nestjs/common';
-import { Strategy, VerifyCallback } from 'passport-google-oauth20';
+import { Profile, Strategy } from 'passport-google-oauth20';
 import { APP_CONFIG, AppConfig } from '../../shared/config/app-config';
+import { GoogleUser, googleUserFromProfile } from '../google-user';
 
 @Injectable()
 export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
@@ -14,15 +15,8 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
     });
   }
 
-  validate(accessToken: string, refreshToken: string, profile: any, done: VerifyCallback) {
-    const { name, emails, photos, id } = profile;
-    const user = {
-      email: emails[0].value,
-      name: name.givenName + ' ' + name.familyName,
-      picture: photos[0].value,
-      sub: id,
-    };
-
-    done(null, user);
+  /** The returned user is put on the request; a thrown GoogleProfileError reaches GoogleCallbackGuard. */
+  validate(accessToken: string, refreshToken: string, profile: Profile): GoogleUser {
+    return googleUserFromProfile(profile);
   }
 }
