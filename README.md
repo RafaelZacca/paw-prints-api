@@ -206,7 +206,7 @@ It answers `302` to Google's consent page. The `state` Google receives is the AP
 - `nonce must be 22 to 128 characters from A-Z, a-z, 0-9, - and _`
 - `Sign-in for <platform> is not configured`: that platform's redirect variable is unset.
 
-**`GET /auth/google/callback`** is called by Google, not by clients. Query: `state` (required, the value the API signed), and `code` (exactly one non-empty value) or Google's `error`. It answers `302` to `${WEB_REDIRECT_URL}/auth/callback?token=<jwt>` or `${MOBILE_REDIRECT_URL}://callback?token=<jwt>`, with `&nonce=<nonce>` added when the sign-in started with one. The token is a JWT valid for 30 days. Errors:
+**`GET /auth/google/callback`** is where Google redirects the user's browser at the end of sign-in; clients don't call it directly. Query: `state` (required, the value the API signed), and `code` (exactly one non-empty value) or Google's `error`. It answers `302` to `${WEB_REDIRECT_URL}/auth/callback?token=<jwt>` or `${MOBILE_REDIRECT_URL}://callback?token=<jwt>`, with `&nonce=<nonce>` added when the sign-in started with one. The token is a JWT valid for 30 days. Errors:
 
 - `400` `Invalid or expired sign-in state`
 - `400` `Sign-in callback has no authorization code`: missing, empty or repeated `code`, and no `error`.
@@ -309,7 +309,7 @@ A pet that is missing or belongs to someone else gets `404` `Pet not found`. It 
 
 ### 🚫 Errors
 
-**Validation (`400`).** An invalid body gets one `400` that lists one violation per invalid field, in the order the fields are listed above, separated by a semicolon and a space. For each field only the first failed rule is reported: presence, then type, then characters. For example, `POST /medical-records` with `{"petId":"1","type":"XRAY"}` gets:
+**Validation (`400`).** An invalid body gets one `400` that lists one violation per invalid field, in the order the fields are listed above, separated by a semicolon and a space. For each field only the first failed rule is reported: presence, then type, then characters, then the value rule (range, enum or date). For example, `POST /medical-records` with `{"petId":"1","type":"XRAY"}` gets:
 
 ```json
 {"message":"Validation failed (petId must be an integer; title is required; type must be one of: VACCINE, CHECKUP, SURGERY; description is required; date is required)","error":"Bad Request","statusCode":400}
@@ -319,7 +319,7 @@ The messages are `<field> is required`, `<field> must be a string`, `<field> mus
 
 **Not signed in (`401`).** A JWT route answers `{"message":"Unauthorized","statusCode":401}` when:
 
-- the `Authorization` header is missing or is not `Bearer <token>`;
+- the `Authorization` header is missing or is not `Bearer <token>` (the scheme is accepted in any letter case);
 - the signature does not match `JWT_SECRET`, or the token has expired (tokens last 30 days);
 - the token has no integer `userId` from 1 to 2147483647, or no string `email`;
 - the account no longer exists or its email changed (see the account check in [Authentication](#-authentication)).
