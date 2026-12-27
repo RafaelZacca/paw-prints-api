@@ -50,14 +50,14 @@ const googleProfile = {
 
 describe('Google sign-in (e2e)', () => {
   let app: INestApplication<App>;
-  let prisma: { user: { findUnique: jest.Mock; create: jest.Mock } };
+  let prisma: { user: { findUnique: jest.Mock; upsert: jest.Mock } };
   let exchange: jest.SpyInstance;
 
   async function createApp(envOverrides: NodeJS.ProcessEnv = {}) {
     prisma = {
       user: {
         findUnique: jest.fn().mockResolvedValue(null),
-        create: jest.fn(({ data }: { data: Record<string, unknown> }) => Promise.resolve({ id: 7, ...data })),
+        upsert: jest.fn(({ create }: { create: Record<string, unknown> }) => Promise.resolve({ id: 7, ...create })),
       },
     };
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] })
@@ -205,7 +205,7 @@ describe('Google sign-in (e2e)', () => {
         expect(response.headers.location).toBeUndefined();
         expect(response.text).not.toContain('token');
         expect(exchange).not.toHaveBeenCalled();
-        expect(prisma.user.create).not.toHaveBeenCalled();
+        expect(prisma.user.upsert).not.toHaveBeenCalled();
       });
     });
   });
@@ -233,7 +233,7 @@ describe('Google sign-in (e2e)', () => {
       expect(response.body).toEqual(GOOGLE_FAILED_BODY);
       expect(response.headers.location).toBeUndefined();
       expect(exchange).toHaveBeenCalledTimes(1);
-      expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(prisma.user.upsert).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalledTimes(1);
       const logged = String(warn.mock.calls[0][0]);
       expect(logged).toContain(errorName);
@@ -387,7 +387,7 @@ describe('Google sign-in (e2e)', () => {
         expect(response.headers.location).toBeUndefined();
         expect(response.text).not.toContain('token');
         expect(exchange).not.toHaveBeenCalled();
-        expect(prisma.user.create).not.toHaveBeenCalled();
+        expect(prisma.user.upsert).not.toHaveBeenCalled();
       });
     });
 
@@ -447,7 +447,7 @@ describe('Google sign-in (e2e)', () => {
       expect(response.body).toEqual(NO_CODE_BODY);
       expect(response.headers.location).toBeUndefined();
       expect(exchange).not.toHaveBeenCalled();
-      expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(prisma.user.upsert).not.toHaveBeenCalled();
     });
 
     it.each([

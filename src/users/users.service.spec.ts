@@ -14,6 +14,7 @@ describe('UsersService', () => {
       findUnique: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+      upsert: jest.fn(),
     },
   };
 
@@ -41,54 +42,50 @@ describe('UsersService', () => {
   });
 
   describe('create', () => {
-    it('should create a user if not found', async () => {
-      const dto: CreateUserDto = {
-        name: 'Test User',
-        email: 'test@example.com',
-        sub: '123456',
-        image: 'test.png',
-      };
+    const dto: CreateUserDto = { name: 'Ana Souza', email: 'ana@example.com', sub: '123456', image: 'https://img.example.test/ana.png' };
+    const createdAt = new Date('2026-01-01T00:00:00Z');
 
-      (prisma.user.findUnique as jest.Mock).mockResolvedValueOnce(null);
+    it('should upsert by Google account id, refreshing only the name and picture', async () => {
+      (prisma.user.upsert as jest.Mock).mockResolvedValueOnce({ ...dto, id: 1, createdAt });
 
-      (prisma.user.create as jest.Mock).mockResolvedValueOnce({ ...dto, id: 1 });
+      await service.create(dto);
 
-      const result = await service.create(dto);
-
-      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { sub: dto.sub } });
-      expect(prisma.user.create).toHaveBeenCalledWith({
-        data: {
-          email: dto.email,
-          sub: dto.sub,
-          name: dto.name,
-          image: dto.image,
-        },
+      expect(prisma.user.upsert).toHaveBeenCalledTimes(1);
+      expect(prisma.user.upsert).toHaveBeenCalledWith({
+        where: { sub: dto.sub },
+        create: { email: dto.email, sub: dto.sub, name: dto.name, image: dto.image },
+        update: { name: dto.name, image: dto.image },
       });
-      expect(result).toEqual({ ...dto, id: 1, petQuantity: 0 });
+      // The email, id and creation date of an existing account are never written.
+      const { update } = (prisma.user.upsert as jest.Mock).mock.calls[0][0] as { update: Record<string, unknown> };
+      expect(Object.keys(update).sort()).toEqual(['image', 'name']);
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
+      expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
-    it('should return existing user if found', async () => {
-      const existingUser = {
-        id: 1,
-        name: 'Existing User',
-        email: 'existing@example.com',
-        sub: '654321',
-        image: 'existing.png',
-        petQuantity: 0,
-      };
+    it('should write a missing picture as null for a new and a returning user alike', async () => {
+      (prisma.user.upsert as jest.Mock).mockResolvedValueOnce({ ...dto, image: null, id: 1, createdAt });
 
-      (prisma.user.findUnique as jest.Mock).mockResolvedValueOnce(existingUser);
+      await service.create({ ...dto, image: null });
 
-      const result = await service.create({
-        name: existingUser.name,
-        email: existingUser.email,
-        sub: existingUser.sub,
-        image: existingUser.image,
-      });
+      expect(prisma.user.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ create: expect.objectContaining({ image: null }), update: { name: dto.name, image: null } }),
+      );
+    });
 
-      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { sub: existingUser.sub } });
-      expect(prisma.user.create).not.toHaveBeenCalled();
-      expect(result).toEqual(existingUser);
+    it('should return the stored row with petQuantity', async () => {
+      const row = { ...dto, id: 1, createdAt };
+      (prisma.user.upsert as jest.Mock).mockResolvedValueOnce(row);
+
+      await expect(service.create(dto)).resolves.toEqual({ ...row, petQuantity: 0 });
+    });
+
+    it('should let a failed upsert propagate', async () => {
+      const failure = new Error('database unreachable');
+      (prisma.user.upsert as jest.Mock).mockRejectedValueOnce(failure);
+
+      await expect(service.create(dto)).rejects.toBe(failure);
     });
   });
 
