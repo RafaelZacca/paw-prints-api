@@ -5,8 +5,8 @@ A backend REST API built with **NestJS**, **Prisma**, and **PostgreSQL**, design
 ## 🧩 Features
 
 - 🔐 JWT-based authentication via Google OAuth
-- 🐶 CRUD operations for pets (with support for multiple types and breeds)
-- 📸 Image support (base64-encoded), with default pet photo handling
+- 🐶 Create and list pets (with support for multiple types and breeds)
+- 📸 Pet images sent as base64 text and stored as sent, with default pet photo handling
 - 🏥 Medical records module (vaccines, surgeries, checkups)
 - 📦 Prisma ORM for clean database access
 - ✅ Modular and extensible structure with DTOs, services, and controllers
@@ -20,9 +20,13 @@ src/
 ├── pets/               # Pet-related endpoints
 ├── pet-images/         # Pet image uploads
 ├── medical-records/    # Medical record endpoints
-├── shared/             # Shared like prisma service, etc.
+├── shared/
+│   ├── config/         # Environment loading and validation
+│   ├── prisma/         # Prisma service
+│   └── validation/     # Request validation and error format
 ├── users/              # User-related logic
 └── main.ts             # App bootstrap
+test/                   # End-to-end tests
 ```
 
 ## 🛠️ Setup
@@ -30,8 +34,8 @@ src/
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/your-username/paw-prints-backend.git
-cd paw-prints-backend
+git clone https://github.com/RafaelZacca/paw-prints-api.git
+cd paw-prints-api
 ```
 
 ### 2. Install Dependencies
