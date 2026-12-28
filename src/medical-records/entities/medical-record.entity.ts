@@ -1,4 +1,4 @@
-import { MedicalRecordTypes } from '@prisma/client';
+import { MedicalRecordTypes } from '../../generated/prisma/client';
 
 export class MedicalRecord {
   id: number;
