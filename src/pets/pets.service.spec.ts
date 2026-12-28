@@ -3,7 +3,7 @@ import { NotFoundException } from '@nestjs/common';
 import { OWNER_ID_ERROR, PetsService } from './pets.service';
 import { PrismaService } from '../shared/prisma/prisma.service';
 import { CreatePetDto } from './dto/create-pet.dto';
-import { PetGender, PetTypes } from '@prisma/client';
+import { PetGender, PetTypes } from '../generated/prisma/client';
 
 describe('PetsService', () => {
   let service: PetsService;

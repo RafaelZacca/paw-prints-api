@@ -4,8 +4,14 @@
 // Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
 // Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
 
+// Generated into src/ so the client compiles together with the app. This
+// client reads no .env file by itself: the API loads .env on its own, from the
+// directory it is started in. The Prisma CLI still reads .env for its commands.
 generator client {
-  provider = "prisma-client-js"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "cjs"
+  importFileExtension = "js"
 }
 
 datasource db {
