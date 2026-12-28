@@ -8,25 +8,18 @@ import { User } from './entities/user.entity';
 export class UsersService {
   constructor(private prisma: PrismaService) {}
 
+  /**
+   * Signs in a Google account: creates the user the first time, and on every later sign-in replaces the name and
+   * picture with Google's current ones. The email, id and creation date are never changed.
+   */
   async create(createUserDto: CreateUserDto): Promise<User> {
     const { name, email, sub, image } = createUserDto;
 
-    // Check if user already exists
-    let user = await this.prisma.user.findUnique({
+    const user = await this.prisma.user.upsert({
       where: { sub },
+      create: { email, sub, name, image },
+      update: { name, image },
     });
-
-    // If user doesn't exist, create it
-    if (!user) {
-      user = await this.prisma.user.create({
-        data: {
-          email,
-          sub,
-          name,
-          image: image,
-        },
-      });
-    }
     return { ...user, petQuantity: 0 };
   }
 

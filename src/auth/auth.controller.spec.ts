@@ -15,7 +15,7 @@ describe('AuthController', () => {
   };
 
   const requestFrom = (signInPlatform: Platform, signInNonce?: string) => ({
-    user: { email: 'test@example.com', providerId: '12345' },
+    user: { sub: '12345', email: 'test@example.com', name: 'Test User', picture: null },
     signInPlatform,
     signInNonce,
   });

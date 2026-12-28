@@ -63,38 +63,26 @@ describe('AuthService', () => {
     expect(result).toEqual({ access_token: 'mocked-jwt-token' });
   });
 
-  it('should generate username from email if name is missing', async () => {
-    const googleUserWithoutName = {
+  it('should pass a missing picture on as a null image', async () => {
+    const googleUserWithoutPicture = {
       email: 'someone@example.com',
       sub: 'google67890',
-      name: undefined,
-      picture: 'http://example.com/pic.jpg',
+      name: 'Someone',
+      picture: null,
     };
 
-    const mockCreatedUser = {
-      id: 2,
-      email: googleUserWithoutName.email,
-      name: 'someone',
-      image: googleUserWithoutName.picture,
-    };
-
-    mockUsersService.create.mockResolvedValue(mockCreatedUser);
+    mockUsersService.create.mockResolvedValue({ id: 2, email: googleUserWithoutPicture.email, name: 'Someone', image: null });
     mockJwtService.sign.mockReturnValue('mocked-jwt-token-2');
 
-    const result = await service.googleLogin(googleUserWithoutName);
+    const result = await service.googleLogin(googleUserWithoutPicture);
 
     expect(usersService.create).toHaveBeenCalledWith({
-      email: googleUserWithoutName.email,
-      sub: googleUserWithoutName.sub,
-      name: 'someone',
-      image: googleUserWithoutName.picture,
+      email: googleUserWithoutPicture.email,
+      sub: googleUserWithoutPicture.sub,
+      name: 'Someone',
+      image: null,
     });
-
-    expect(jwtService.sign).toHaveBeenCalledWith({
-      userId: mockCreatedUser.id,
-      email: mockCreatedUser.email,
-    });
-
+    expect(jwtService.sign).toHaveBeenCalledWith({ userId: 2, email: googleUserWithoutPicture.email });
     expect(result).toEqual({ access_token: 'mocked-jwt-token-2' });
   });
 });

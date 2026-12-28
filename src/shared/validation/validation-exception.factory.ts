@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { ValidationError } from 'class-validator';
 
-/** When a field breaks several rules, the first of these that failed is reported: presence, then type, then characters. */
+/** When a field breaks several rules, the first of these that failed is reported: presence, then type, then characters, then the value rule (range, enum or date). */
 const CONSTRAINT_PRIORITY = ['isDefined', 'isNotEmpty', 'isString', 'isInt', 'isStorableText'];
 
 function violationOf(error: ValidationError): string {

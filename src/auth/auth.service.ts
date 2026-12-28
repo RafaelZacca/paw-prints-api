@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { UsersService } from '../users/users.service';
+import { GoogleUser } from './google-user';
 
 @Injectable()
 export class AuthService {
@@ -9,15 +10,13 @@ export class AuthService {
     private usersService: UsersService,
   ) {}
 
-  async googleLogin(googleUser: any): Promise<{ access_token: string }> {
+  async googleLogin(googleUser: GoogleUser): Promise<{ access_token: string }> {
     const { email, sub, name, picture } = googleUser;
-
-    const userName = name ?? email.split('@')[0];
 
     const user = await this.usersService.create({
       email,
       sub,
-      name: userName,
+      name,
       image: picture,
     });
 

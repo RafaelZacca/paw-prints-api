@@ -147,6 +147,7 @@ describe('GoogleCallbackGuard', () => {
       ['TokenError', 'Malformed auth code.'],
       ['InternalOAuthError', 'Failed to obtain access token'],
       ['UserInfoError', 'Invalid Credentials'],
+      ['GoogleProfileError', 'Google profile has no email address'],
     ])('should turn a %s into a 401 and log it once', (name, message) => {
       expect(() => guard.handleRequest(named(name, message), false, undefined, context)).toThrow(new UnauthorizedException('Google sign-in failed'));
       expect(warn).toHaveBeenCalledTimes(1);
