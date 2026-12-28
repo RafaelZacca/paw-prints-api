@@ -76,6 +76,7 @@ jobs:
         working-directory: base
         # Same command as "Unit tests with coverage", so the base needs no coverage setup of its own.
         run: |
+          echo "it('qa', () => { throw new Error('qa'); });" > src/qa-broken.spec.ts
           npx jest --coverage --coverageReporters=json-summary --coverageDirectory="$RUNNER_TEMP/coverage-base" \
             || { echo "::error::Cannot measure the base branch coverage: its unit tests failed"; exit 1; }
 
