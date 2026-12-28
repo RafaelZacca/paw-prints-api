@@ -18,7 +18,7 @@ const UNAUTHORIZED_BODY = { message: 'Unauthorized', statusCode: 401 };
 const INTERNAL_ERROR_BODY = { statusCode: 500, message: 'Internal server error' };
 
 type UserRow = { id: number; email: string; sub: string; name: string; image: string | null; createdAt: Date };
-type PetRow = { id: number; userId: number; name: string };
+type PetRow = { id: number; userId: number; name: string; birthDate: Date };
 type UserQuery = { where: { id: number }; select: Record<string, boolean | { select: { pets: true } }> };
 
 function createFakePrisma() {
@@ -27,8 +27,8 @@ function createFakePrisma() {
     { id: 2, email: 'bob@e2e.test', sub: 'google-bob', name: 'Bob', image: null, createdAt: new Date('2026-01-02T00:00:00Z') },
   ];
   const pets: PetRow[] = [
-    { id: 1, userId: 1, name: 'Luna' },
-    { id: 2, userId: 2, name: 'Rex' },
+    { id: 1, userId: 1, name: 'Luna', birthDate: new Date('2020-01-15T00:00:00.000Z') },
+    { id: 2, userId: 2, name: 'Rex', birthDate: new Date('2021-04-10T00:00:00.000Z') },
   ];
   const user = {
     // Shared by JwtStrategy and UsersService.findOne, both with a select, like the real client.
@@ -167,7 +167,7 @@ describe('Access token account check (e2e)', () => {
     it("should return only the caller's pets on GET /pets", async () => {
       const response = await http().get('/pets').set('Authorization', `Bearer ${anaToken()}`).expect(200);
 
-      expect(response.body).toEqual([{ id: 1, userId: 1, name: 'Luna' }]);
+      expect(response.body).toEqual([{ id: 1, userId: 1, name: 'Luna', birthDate: '2020-01-15' }]);
     });
 
     it('should create a pet for the caller on POST /pets', async () => {

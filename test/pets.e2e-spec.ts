@@ -30,10 +30,11 @@ function createFakePrisma() {
     ...(include?.medicalRecords ? { medicalRecords: medicalRecords.get(row.id) ?? [] } : {}),
   });
   const seed = (userId: number, name: string) => {
-    const row: PetRow = { id: nextId++, userId, name };
+    // Like Prisma, a `date` column holds UTC midnight of the stored date.
+    const row: PetRow = { id: nextId++, userId, name, birthDate: new Date('2020-01-15T00:00:00.000Z') };
     rows.push(row);
     images.set(row.id, [{ id: row.id, petId: row.id, imageBase64: `img-${name}`, isDefault: true }]);
-    medicalRecords.set(row.id, [{ id: row.id, petId: row.id, title: `record-${name}` }]);
+    medicalRecords.set(row.id, [{ id: row.id, petId: row.id, title: `record-${name}`, date: new Date('2026-01-10T00:00:00.000Z') }]);
     return row;
   };
   const pet = {
@@ -266,7 +267,7 @@ describe('Pets ownership (e2e)', () => {
     it('accepts the mobile payload and takes the owner from the token (AC1)', async () => {
       const res = await postPet(mobilePet).expect(201);
 
-      expect(res.body).toMatchObject({ name: 'Rex', userId: 1, type: 'DOG', gender: 'MALE', birthDate: new Date(mobilePet.birthDate).toISOString() });
+      expect(res.body).toMatchObject({ name: 'Rex', userId: 1, type: 'DOG', gender: 'MALE', birthDate: '2023-01-01' });
     });
 
     it('strips unknown keys before they reach the service or the response (AC2)', async () => {
@@ -307,8 +308,9 @@ describe('Pets ownership (e2e)', () => {
       ['impossible birthDate', { birthDate: '2023-02-30' }, 'birthDate must be an ISO 8601 date'],
       ['impossible birthDate before year 0100', { birthDate: '0050-02-30' }, 'birthDate must be an ISO 8601 date'],
       ['non-leap-year birthDate in year 0100', { birthDate: '0100-02-29' }, 'birthDate must be an ISO 8601 date'],
-      ['birthDate after year 9999 in UTC', { birthDate: '9999-12-31T23:00:00-01:00' }, 'birthDate must be an ISO 8601 date'],
-      ['birthDate before year 0000 in UTC', { birthDate: '0000-01-01T00:00:00+14:00' }, 'birthDate must be an ISO 8601 date'],
+      ['birthDate in year 0000', { birthDate: '0000-01-01T00:00:00+14:00' }, 'birthDate must be an ISO 8601 date'],
+      ['birthDate on a day of year 0000', { birthDate: '0000-01-01' }, 'birthDate must be an ISO 8601 date'],
+      ['birthDate after year 9999', { birthDate: '10000-01-01' }, 'birthDate must be an ISO 8601 date'],
       ['signed-year birthDate', { birthDate: '-2023-01-01' }, 'birthDate must be an ISO 8601 date'],
       ['plus-signed-year birthDate', { birthDate: '+2023-01-01' }, 'birthDate must be an ISO 8601 date'],
       ['signed four-digit year birthDate', { birthDate: '-1000-01-01' }, 'birthDate must be an ISO 8601 date'],
@@ -327,27 +329,24 @@ describe('Pets ownership (e2e)', () => {
     });
 
     it.each([
-      ['9999-12-31T23:59:59Z', '9999-12-31T23:59:59.000Z'],
-      ['0000-01-01T00:00Z', '0000-01-01T00:00:00.000Z'],
-      ['0001-01-01T00:00:00+14:00', '0000-12-31T10:00:00.000Z'],
-      ['0000-01-01', '0000-01-01T00:00:00.000Z'],
-      ['0000-02-29', '0000-02-29T00:00:00.000Z'],
-      ['0004-02-29', '0004-02-29T00:00:00.000Z'],
-      ['2024-02-29', '2024-02-29T00:00:00.000Z'],
-      ['2023-01-01T10:00+05:30', '2023-01-01T04:30:00.000Z'],
-      ['2023-01-01T10:00:00.1-03:00', '2023-01-01T13:00:00.100Z'],
-    ])('stores the calendar birthDate %p as %p (AC8)', async (birthDate, stored) => {
+      ['9999-12-31T23:59:59Z', '9999-12-31'],
+      ['9999-12-31T23:00:00-01:00', '9999-12-31'],
+      ['0001-01-01T00:00:00+14:00', '0001-01-01'],
+      ['0001-01-01', '0001-01-01'],
+      ['0004-02-29', '0004-02-29'],
+      ['2024-02-29', '2024-02-29'],
+      ['2023-01-01T10:00+05:30', '2023-01-01'],
+      ['2023-01-01T10:00:00.1-03:00', '2023-01-01'],
+    ])('stores the birthDate %p as the date written in it, %p (AC8)', async (birthDate, stored) => {
       const res = await postPet({ ...mobilePet, birthDate }).expect(201);
 
       expect(res.body).toMatchObject({ birthDate: stored });
     });
 
-    it('judges a birthDate without an offset by its UTC year in the server time zone (AC8)', async () => {
-      const birthDate = '9999-12-31T23:59:59';
-      const res = await postPet({ ...mobilePet, birthDate });
+    it('stores a birthDate without an offset as the date written in it, whatever the server time zone', async () => {
+      const res = await postPet({ ...mobilePet, birthDate: '9999-12-31T23:59:59' }).expect(201);
 
-      // 201 on a server at or east of UTC, 400 west of it (the instant is then in year 10000), never 500.
-      expect(res.status).toBe(new Date(birthDate).getUTCFullYear() <= 9999 ? 201 : 400);
+      expect(res.body).toMatchObject({ birthDate: '9999-12-31' });
     });
 
     it('accepts text with characters outside the Basic Multilingual Plane (AC8)', async () => {
@@ -392,6 +391,61 @@ describe('Pets ownership (e2e)', () => {
 
       expect((res.body as { message: string }).message).toMatch(/^Validation failed \(/);
       expectNoWrite();
+    });
+  });
+
+  describe('calendar dates', () => {
+    const badRequest = (message: string) => ({ message: `Validation failed (${message})`, error: 'Bad Request', statusCode: 400 });
+    const postPet = (birthDate: unknown) =>
+      request(server())
+        .post('/pets')
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ ...newPet, birthDate });
+    const getPets = async () => (await request(server()).get('/pets').set('Authorization', `Bearer ${tokenA}`).expect(200)).body as PetRow[];
+    const getPet = async (id: number) => (await request(server()).get(`/pets/${id}`).set('Authorization', `Bearer ${tokenA}`).expect(200)).body as PetRow;
+
+    it('returns a YYYY-MM-DD birthDate exactly as sent, on create, list and read', async () => {
+      const res = await postPet('2021-04-10').expect(201);
+      const id = (res.body as PetRow).id;
+
+      expect(res.body).toMatchObject({ birthDate: '2021-04-10' });
+      expect((await getPets()).find((p) => p.id === id)).toMatchObject({ birthDate: '2021-04-10' });
+      expect(await getPet(id)).toMatchObject({ birthDate: '2021-04-10' });
+    });
+
+    it.each(['2021-04-10T01:00:00', '2021-04-10T23:30:00', '2021-04-10T23:30:00-03:00', '2021-04-10T00:00:00Z'])(
+      'keeps only the date written in the date-time %p',
+      async (birthDate) => {
+        const res = await postPet(birthDate).expect(201);
+
+        expect(res.body).toMatchObject({ birthDate: '2021-04-10' });
+        expect(store.prisma.pet.create.mock.calls[0][0].data.birthDate).toEqual(new Date('2021-04-10T00:00:00.000Z'));
+      },
+    );
+
+    it("returns the dates of the pet's medical records as YYYY-MM-DD on list and read", async () => {
+      const listed = (await getPets()).find((p) => p.id === a1.id);
+      const read = await getPet(a1.id);
+
+      for (const pet of [listed, read]) {
+        expect(pet).toMatchObject({ birthDate: '2020-01-15', medicalRecords: [expect.objectContaining({ date: '2026-01-10' })] });
+      }
+    });
+
+    it.each([
+      ['2021-02-30', 'birthDate must be an ISO 8601 date'],
+      ['2021-13-01', 'birthDate must be an ISO 8601 date'],
+      ['10/04/2021', 'birthDate must be an ISO 8601 date'],
+      ['0000-01-01', 'birthDate must be an ISO 8601 date'],
+      ['10000-01-01', 'birthDate must be an ISO 8601 date'],
+      ['', 'birthDate is required'],
+      [20210410, 'birthDate must be a string'],
+    ])('rejects the birthDate %p with a 400 and writes nothing', async (birthDate, message) => {
+      const res = await postPet(birthDate).expect(400);
+
+      expect(res.body).toEqual(badRequest(message));
+      expect(store.prisma.pet.create).not.toHaveBeenCalled();
+      expect(store.rows).toHaveLength(3);
     });
   });
 });

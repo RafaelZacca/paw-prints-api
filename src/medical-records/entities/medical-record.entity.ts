@@ -1,10 +1,17 @@
-import { MedicalRecordTypes } from '../../generated/prisma/client';
+import { MedicalRecord as MedicalRecordRow, MedicalRecordTypes } from '../../generated/prisma/client';
+import { formatCalendarDate } from '../../shared/dates/calendar-date';
 
 export class MedicalRecord {
   id: number;
   title: string;
   type: MedicalRecordTypes;
   description: string;
-  date: Date;
+  /** Calendar date, `YYYY-MM-DD`. */
+  date: string;
   imageBase64: string | null;
+}
+
+/** The record as the API returns it: every column as stored, with `date` as `YYYY-MM-DD`. */
+export function toMedicalRecord(row: MedicalRecordRow): MedicalRecord {
+  return { ...row, date: formatCalendarDate(row.date) };
 }

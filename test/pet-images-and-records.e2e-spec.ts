@@ -15,7 +15,7 @@ import { applyGlobalValidation } from './../src/shared/validation/global-validat
 
 const JWT_SECRET = 'e2e-secret';
 
-type PetRow = { id: number; userId: number; name: string };
+type PetRow = { id: number; userId: number; name: string; birthDate: Date };
 type ImageRow = { id: number; petId: number; imageBase64: string; isDefault: boolean; createdAt: Date };
 type RecordRow = { id: number; petId: number; title: string; type: string; createdAt: Date; [key: string]: unknown };
 type Include = { images?: boolean; medicalRecords?: boolean } | undefined;
@@ -43,7 +43,8 @@ function createFakePrisma() {
     ...(include?.medicalRecords ? { medicalRecords: records.filter((r) => r.petId === row.id) } : {}),
   });
   const seedPet = (userId: number, name: string) => {
-    const row: PetRow = { id: nextPetId++, userId, name };
+    // Like Prisma, a `date` column holds UTC midnight of the stored date.
+    const row: PetRow = { id: nextPetId++, userId, name, birthDate: new Date('2020-01-15T00:00:00.000Z') };
     pets.push(row);
     return row;
   };
@@ -51,9 +52,19 @@ function createFakePrisma() {
     images.push({ id: nextImageId++, petId, imageBase64: `seed-img-${petId}`, isDefault, createdAt: new Date('2024-01-01') });
   };
   const seedRecord = (petId: number) => {
-    records.push({ id: nextRecordId++, petId, title: `seed-record-${petId}`, type: 'CHECKUP', createdAt: new Date('2024-01-01') });
+    records.push({
+      id: nextRecordId++,
+      petId,
+      title: `seed-record-${petId}`,
+      type: 'CHECKUP',
+      date: new Date('2024-01-01T00:00:00.000Z'),
+      createdAt: new Date('2024-01-01'),
+    });
   };
   const pet = {
+    findMany: jest.fn(({ where, include }: { where: { userId: number }; include?: Include }) =>
+      Promise.resolve(pets.filter((p) => p.userId === where.userId).map((p) => withRelations(p, include))),
+    ),
     findFirst: jest.fn(({ where, include }: { where: { id: number; userId: number }; include?: Include }) => {
       const row = pets.find((p) => p.id === where.id && p.userId === where.userId);
       return Promise.resolve(row ? withRelations(row, include) : null);
@@ -406,8 +417,9 @@ describe('Pet images and medical records ownership (e2e)', () => {
       ['/medical-records', 'basic-format date', { date: '20230101' }, 'date must be an ISO 8601 date'],
       ['/medical-records', 'impossible date before year 0100', { date: '0050-02-30' }, 'date must be an ISO 8601 date'],
       ['/medical-records', 'non-leap-year date in year 0100', { date: '0100-02-29' }, 'date must be an ISO 8601 date'],
-      ['/medical-records', 'date after year 9999 in UTC', { date: '9999-12-31T23:00:00-01:00' }, 'date must be an ISO 8601 date'],
-      ['/medical-records', 'date before year 0000 in UTC', { date: '0000-01-01T00:00:00+14:00' }, 'date must be an ISO 8601 date'],
+      ['/medical-records', 'date in year 0000', { date: '0000-01-01T00:00:00+14:00' }, 'date must be an ISO 8601 date'],
+      ['/medical-records', 'date on a day of year 0000', { date: '0000-01-01' }, 'date must be an ISO 8601 date'],
+      ['/medical-records', 'date after year 9999', { date: '10000-01-01' }, 'date must be an ISO 8601 date'],
       ['/medical-records', 'signed-year date', { date: '-2023-01-01' }, 'date must be an ISO 8601 date'],
       ['/medical-records', 'plus-signed-year date', { date: '+2023-01-01' }, 'date must be an ISO 8601 date'],
       ['/medical-records', 'signed four-digit year date', { date: '-1000-01-01' }, 'date must be an ISO 8601 date'],
@@ -434,27 +446,24 @@ describe('Pet images and medical records ownership (e2e)', () => {
     );
 
     it.each([
-      ['9999-12-31T23:59:59Z', '9999-12-31T23:59:59.000Z'],
-      ['0000-01-01T00:00Z', '0000-01-01T00:00:00.000Z'],
-      ['0001-01-01T00:00:00+14:00', '0000-12-31T10:00:00.000Z'],
-      ['0000-01-01', '0000-01-01T00:00:00.000Z'],
-      ['0000-02-29', '0000-02-29T00:00:00.000Z'],
-      ['0004-02-29', '0004-02-29T00:00:00.000Z'],
-      ['2024-02-29', '2024-02-29T00:00:00.000Z'],
-      ['2023-01-01T10:00+05:30', '2023-01-01T04:30:00.000Z'],
-      ['2023-01-01T10:00:00.1-03:00', '2023-01-01T13:00:00.100Z'],
-    ])('/medical-records stores the calendar date %p as %p (AC8)', async (date, stored) => {
+      ['9999-12-31T23:59:59Z', '9999-12-31'],
+      ['9999-12-31T23:00:00-01:00', '9999-12-31'],
+      ['0001-01-01T00:00:00+14:00', '0001-01-01'],
+      ['0001-01-01', '0001-01-01'],
+      ['0004-02-29', '0004-02-29'],
+      ['2024-02-29', '2024-02-29'],
+      ['2023-01-01T10:00+05:30', '2023-01-01'],
+      ['2023-01-01T10:00:00.1-03:00', '2023-01-01'],
+    ])('/medical-records stores the date %p as the date written in it, %p (AC8)', async (date, stored) => {
       const res = await post('/medical-records', { ...mobileRecord(a1.id), date }).expect(201);
 
       expect(res.body).toMatchObject({ date: stored });
     });
 
-    it('/medical-records judges a date without an offset by its UTC year in the server time zone (AC8)', async () => {
-      const date = '9999-12-31T23:59:59';
-      const res = await post('/medical-records', { ...mobileRecord(a1.id), date });
+    it('/medical-records stores a date without an offset as the date written in it, whatever the server time zone', async () => {
+      const res = await post('/medical-records', { ...mobileRecord(a1.id), date: '9999-12-31T23:59:59' }).expect(201);
 
-      // 201 on a server at or east of UTC, 400 west of it (the instant is then in year 10000), never 500.
-      expect(res.status).toBe(new Date(date).getUTCFullYear() <= 9999 ? 201 : 400);
+      expect(res.body).toMatchObject({ date: '9999-12-31' });
     });
 
     it.each([
@@ -507,6 +516,45 @@ describe('Pet images and medical records ownership (e2e)', () => {
 
       expect((res.body as { message: string }).message).toMatch(/^Validation failed \(/);
       expectNoDatabaseCall();
+    });
+  });
+
+  describe('calendar dates on medical records', () => {
+    const badRequest = (message: string) => ({ message: `Validation failed (${message})`, error: 'Bad Request', statusCode: 400 });
+    const postDate = (date: unknown) => postRecord({ ...recordBody(a1.id), date });
+
+    it('returns a YYYY-MM-DD date exactly as sent, on create and nested in the pet list and the pet', async () => {
+      const res = await postDate('2026-01-10').expect(201);
+      const id = (res.body as RecordRow).id;
+
+      expect(res.body).toMatchObject({ date: '2026-01-10' });
+      const list = await request(server()).get('/pets').set('Authorization', `Bearer ${tokenA}`).expect(200);
+      const listed = (list.body as { id: number; medicalRecords: RecordRow[] }[]).find((p) => p.id === a1.id);
+      expect(listed?.medicalRecords.find((r) => r.id === id)).toMatchObject({ date: '2026-01-10' });
+      expect((await getPet(a1.id, tokenA)).medicalRecords.find((r) => r.id === id)).toMatchObject({ date: '2026-01-10' });
+    });
+
+    it.each(['2026-01-10T23:30:00-03:00', '2026-01-10T00:00:00Z', '2026-01-10T01:00:00'])('keeps only the date written in the date-time %p', async (date) => {
+      const res = await postDate(date).expect(201);
+
+      expect(res.body).toMatchObject({ date: '2026-01-10' });
+      expect(store.prisma.medicalRecord.create.mock.calls[0][0].data.date).toEqual(new Date('2026-01-10T00:00:00.000Z'));
+    });
+
+    it.each([
+      ['2021-02-30', 'date must be an ISO 8601 date'],
+      ['2021-13-01', 'date must be an ISO 8601 date'],
+      ['10/04/2021', 'date must be an ISO 8601 date'],
+      ['0000-01-01', 'date must be an ISO 8601 date'],
+      ['10000-01-01', 'date must be an ISO 8601 date'],
+      ['', 'date is required'],
+      [20210410, 'date must be a string'],
+    ])('rejects the date %p with a 400 and writes nothing', async (date, message) => {
+      const res = await postDate(date).expect(400);
+
+      expect(res.body).toEqual(badRequest(message));
+      expect(store.prisma.medicalRecord.create).not.toHaveBeenCalled();
+      expect(store.records).toHaveLength(1);
     });
   });
 });

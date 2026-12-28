@@ -61,7 +61,7 @@ model Pet {
   name           String
   type           PetTypes
   breed          String
-  birthDate      DateTime
+  birthDate      DateTime        @db.Date
   gender         PetGender
   location       String
   description    String
@@ -80,7 +80,7 @@ model MedicalRecord {
   type        MedicalRecordTypes
   description String
   imageBase64    String?
-  date        DateTime
+  date        DateTime @db.Date
   createdAt   DateTime @default(now())
 
   pet Pet @relation(fields: [petId], references: [id])

@@ -1,8 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../shared/prisma/prisma.service';
 import { CreatePetDto } from './dto/create-pet.dto';
-import { Pet } from './entities/pet.entity';
+import { Pet, PetWithRelations, toPet } from './entities/pet.entity';
 import { PetGender, PetTypes, Prisma } from '../generated/prisma/client';
+import { parseCalendarDate } from '../shared/dates/calendar-date';
 
 export const OWNER_ID_ERROR = 'PetsService: owner id must be a positive integer';
 
@@ -19,33 +20,36 @@ export class PetsService {
       description: createPetDto.description,
       breed: createPetDto.breed,
       location: createPetDto.location,
-      birthDate: new Date(createPetDto.birthDate).toISOString(),
+      birthDate: parseCalendarDate(createPetDto.birthDate),
       gender: createPetDto.gender.toUpperCase() as PetGender,
       type: createPetDto.type.toUpperCase() as PetTypes,
       userId,
     };
-    return this.prisma.pet.create({
+    const created = await this.prisma.pet.create({
       data,
     });
+    return toPet(created);
   }
 
   async findAll(userId: number): Promise<Pet[]> {
     this.assertUserId(userId);
-    return this.prisma.pet.findMany({
+    const rows = await this.prisma.pet.findMany({
       where: { userId },
       include: { images: true, medicalRecords: true },
     });
+    return rows.map(toPet);
   }
 
-  findOne(id: number, userId: number): Promise<Pet> {
-    return this.findOwnedOrThrow(id, userId, { images: true, medicalRecords: true });
+  async findOne(id: number, userId: number): Promise<Pet> {
+    return toPet(await this.findOwnedOrThrow(id, userId, { images: true, medicalRecords: true }));
   }
 
   /**
    * Shared ownership check (reused by PPA-002): returns the pet only if it belongs to `userId`.
    * A missing pet and another user's pet both throw the same 404 on purpose, so ids can't be enumerated.
+   * It returns the row as stored; `findOne` turns it into the response.
    */
-  async findOwnedOrThrow(id: number, userId: number, include?: Prisma.PetInclude): Promise<Pet> {
+  async findOwnedOrThrow(id: number, userId: number, include?: Prisma.PetInclude): Promise<PetWithRelations> {
     this.assertUserId(userId);
     const pet = await this.prisma.pet.findFirst({ where: { id, userId }, include });
     if (!pet) {

@@ -248,7 +248,7 @@ It answers `302` to Google's consent page. The `state` Google receives is the AP
 | `description` | Text |
 | `type` | One of `DOG, CAT, BIRD, REPTILE, FISH, RODENT, HORSE, COW, SHEEP, GOAT, PIG`, in any letter case; stored upper-case |
 | `breed` | Text |
-| `birthDate` | ISO 8601 calendar date (`2021-04-10`) or date-time (`2021-04-10T08:30:00Z`, offset optional); returned as a UTC date-time |
+| `birthDate` | Calendar date `YYYY-MM-DD` (`2021-04-10`), years 0001 to 9999. A date-time (`2021-04-10T08:30:00`, with or without `Z` or an offset) is still accepted for older clients: only the date as written is kept (`2021-04-10`), with no time-zone conversion. Returned as `YYYY-MM-DD`. |
 | `gender` | `MALE` or `FEMALE`, in any letter case; stored upper-case |
 | `location` | Text |
 
@@ -267,7 +267,7 @@ Example response, with `imageBase64` shortened:
   "name": "Luna",
   "type": "DOG",
   "breed": "Beagle",
-  "birthDate": "2021-04-10T00:00:00.000Z",
+  "birthDate": "2021-04-10",
   "gender": "FEMALE",
   "location": "Montevideo",
   "description": "Loves the beach",
@@ -284,7 +284,7 @@ Example response, with `imageBase64` shortened:
       "type": "VACCINE",
       "description": "Yearly booster",
       "imageBase64": null,
-      "date": "2026-01-10T00:00:00.000Z",
+      "date": "2026-01-10",
       "createdAt": "2026-01-15T12:07:00.000Z"
     }
   ]
@@ -313,7 +313,7 @@ A pet that is missing or belongs to someone else gets `404` `Pet not found`. It 
 | `type` | Required, `VACCINE`, `CHECKUP` or `SURGERY`, in any letter case; stored upper-case |
 | `description` | Required string |
 | `imageBase64` | Optional string; an empty string is accepted |
-| `date` | Required, ISO 8601 date as for `birthDate` |
+| `date` | Required calendar date, as for `birthDate`; returned as `YYYY-MM-DD` |
 
 A pet that is missing or belongs to someone else gets `404` `Pet not found`. It answers `201` with the record: `id, petId, title, type, description, imageBase64, date, createdAt`. `imageBase64` is `null` when it was not sent. Other errors: see [Errors](#-errors).
 
