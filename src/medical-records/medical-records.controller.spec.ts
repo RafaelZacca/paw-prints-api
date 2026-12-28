@@ -3,7 +3,7 @@ import { MedicalRecordsController } from './medical-records.controller';
 import { MedicalRecordsService } from './medical-records.service';
 import { CreateMedicalRecordDto } from './dto/create-medical-record.dto';
 import { AuthGuard } from '@nestjs/passport';
-import { MedicalRecordTypes } from '../generated/prisma/client';
+import { MedicalRecordTypes } from '@prisma/client';
 
 describe('MedicalRecordsController', () => {
   let controller: MedicalRecordsController;

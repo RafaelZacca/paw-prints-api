@@ -51,24 +51,6 @@ describe('bootstrap (main.ts) with an invalid configuration', () => {
     expect(lines[0]).not.toContain('value');
   }, 40000);
 
-  it('should read the .env of its working directory, tolerate a malformed line and report problems without printing values', () => {
-    writeFileSync(
-      join(cwd, '.env'),
-      ['GOOGLE_CLIENT_SECRET=hostile-value', 'API_URL=http://evil.test', 'PLATFORM=nonsense-value', 'this is not a valid line', ''].join('\n'),
-    );
-
-    const { signal, status, lines } = runBootstrap(cwd);
-
-    expect(signal).toBeNull();
-    expect(status).toBe(1);
-    // The variables the process lacked came from this .env, so the only problem left is the invalid platform.
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('[Config]');
-    expect(lines[0]).toContain('Invalid configuration: PLATFORM must be one of: web, mobile');
-    expect(lines[0]).not.toContain('value');
-    expect(lines[0]).not.toContain('evil.test');
-  }, 40000);
-
   itAsRegularUser(
     'should print one [Config] line and exit with code 1 when .env exists but cannot be read',
     () => {

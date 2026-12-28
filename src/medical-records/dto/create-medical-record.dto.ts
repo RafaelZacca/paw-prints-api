@@ -1,4 +1,4 @@
-import { MedicalRecordTypes } from '../../generated/prisma/client';
+import { MedicalRecordTypes } from '@prisma/client';
 import { IsString, IsInt, IsNotEmpty, IsDefined, IsOptional, Min, Max } from 'class-validator';
 import { MAX_PET_ID } from '../../pets/pipes/parse-pet-id.pipe';
 import { ID_IN_RANGE, IS_REQUIRED, MUST_BE_INTEGER, MUST_BE_STRING } from '../../shared/validation/validation-messages';

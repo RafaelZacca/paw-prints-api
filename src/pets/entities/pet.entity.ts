@@ -1,4 +1,4 @@
-import { PetGender, PetTypes } from '../../generated/prisma/client';
+import { PetGender, PetTypes } from '@prisma/client';
 import { MedicalRecord } from '../../medical-records/entities/medical-record.entity';
 import { PetImage } from '../../pet-images/entities/pet-image.entity';
 

@@ -4,7 +4,7 @@ import { PetsController } from './pets.controller';
 import { PetsService } from './pets.service';
 import { CreatePetDto } from './dto/create-pet.dto';
 import { AuthGuard } from '@nestjs/passport';
-import { PetGender, PetTypes } from '../generated/prisma/client';
+import { PetGender, PetTypes } from '@prisma/client';
 
 describe('PetsController', () => {
   let controller: PetsController;

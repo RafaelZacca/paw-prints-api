@@ -1,4 +1,4 @@
-import { PetGender, PetTypes } from '../../generated/prisma/client';
+import { PetGender, PetTypes } from '@prisma/client';
 import { IsString, IsNotEmpty } from 'class-validator';
 import { IS_REQUIRED, MUST_BE_STRING } from '../../shared/validation/validation-messages';
 import { IsStorableText } from '../../shared/validation/is-storable-text.decorator';

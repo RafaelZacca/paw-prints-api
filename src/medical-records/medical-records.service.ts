@@ -3,7 +3,7 @@ import { PrismaService } from '../shared/prisma/prisma.service';
 import { PetsService } from '../pets/pets.service';
 import { CreateMedicalRecordDto } from './dto/create-medical-record.dto';
 import { MedicalRecord } from './entities/medical-record.entity';
-import { MedicalRecordTypes, Prisma } from '../generated/prisma/client';
+import { MedicalRecordTypes, Prisma } from '@prisma/client';
 
 @Injectable()
 export class MedicalRecordsService {
