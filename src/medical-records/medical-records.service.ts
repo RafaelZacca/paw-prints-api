@@ -2,8 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../shared/prisma/prisma.service';
 import { PetsService } from '../pets/pets.service';
 import { CreateMedicalRecordDto } from './dto/create-medical-record.dto';
-import { MedicalRecord } from './entities/medical-record.entity';
+import { MedicalRecord, toMedicalRecord } from './entities/medical-record.entity';
 import { MedicalRecordTypes, Prisma } from '../generated/prisma/client';
+import { parseCalendarDate } from '../shared/dates/calendar-date';
 
 @Injectable()
 export class MedicalRecordsService {
@@ -23,10 +24,11 @@ export class MedicalRecordsService {
       type: createMedicalRecordDto.type.toUpperCase() as MedicalRecordTypes,
       description: createMedicalRecordDto.description,
       imageBase64: createMedicalRecordDto.imageBase64,
-      date: new Date(createMedicalRecordDto.date).toISOString(),
+      date: parseCalendarDate(createMedicalRecordDto.date),
     };
-    return this.prisma.medicalRecord.create({
+    const created = await this.prisma.medicalRecord.create({
       data,
     });
+    return toMedicalRecord(created);
   }
 }

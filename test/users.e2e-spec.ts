@@ -26,7 +26,7 @@ type PetRow = {
   name: string;
   type: string;
   breed: string;
-  birthDate: string;
+  birthDate: Date;
   gender: string;
   location: string;
   description: string;
@@ -52,7 +52,7 @@ function createFakePrisma() {
     },
     { id: 3, email: 'carla@e2e.test', sub: 'google-carla-sub', name: 'Carla', image: null, createdAt: new Date('2026-05-01T10:00:00Z') },
   ];
-  const petFields = { type: 'DOG', breed: 'Mix', birthDate: '2020-01-15T00:00:00.000Z', gender: 'FEMALE', location: 'Salta' };
+  const petFields = { type: 'DOG', breed: 'Mix', birthDate: new Date('2020-01-15T00:00:00.000Z'), gender: 'FEMALE', location: 'Salta' };
   const pets: PetRow[] = [
     { id: 1, userId: 1, ...petFields, ...ANA_PETS[0] },
     { id: 2, userId: 1, ...petFields, ...ANA_PETS[1] },

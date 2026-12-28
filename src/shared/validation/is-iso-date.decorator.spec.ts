@@ -20,7 +20,23 @@ describe('IsIsoDate', () => {
     },
   );
 
-  it.each(['not-a-date', '31/12/2020', '2023-02-30', '2023-W01', '20230101', '', 123, null, undefined, {}, []])('should reject %p', (value) => {
+  it.each([
+    'not-a-date',
+    '31/12/2020',
+    '10/04/2021',
+    '2023-02-30',
+    '2021-02-30',
+    '2021-13-01',
+    '2023-W01',
+    '20230101',
+    '',
+    123,
+    20210410,
+    null,
+    undefined,
+    {},
+    [],
+  ])('should reject %p', (value) => {
     expectRejected(value);
   });
 
@@ -37,8 +53,7 @@ describe('IsIsoDate', () => {
       '2023-12-31T23:59:59Z',
       '2024-02-29',
       '2000-02-29',
-      // Leap days in years 0000 to 0099, which `Date.UTC()` and `new Date(y, m)` would read as 1900 to 1999.
-      '0000-02-29',
+      // A leap day in years 0001 to 0099, which `Date.UTC()` and `new Date(y, m)` would read as 1901 to 1999.
       '0004-02-29',
     ])('should accept %p', (value) => {
       expect(validate(value)).toHaveLength(0);
@@ -92,22 +107,25 @@ describe('IsIsoDate', () => {
     });
   });
 
-  describe('storable range (UTC years 0000 to 9999)', () => {
+  describe('allowed years (0001 to 9999, as written)', () => {
+    // The time and offset never move the date to another year: only the written date is checked and stored.
     it.each([
-      '9999-12-31T23:59:59Z',
-      '9999-12-31T23:59:59.999Z',
-      '9999-12-31T23:59:59+14:00',
-      '0000-01-01T00:00Z',
-      '0001-01-01T00:00:00+14:00',
-      '0000-12-31T23:59:59-14:00',
-      '0000-01-01',
+      '0001-01-01',
+      '0004-02-29',
       '0099-12-31',
+      '9999-12-31',
+      '9999-12-31T23:59:59',
+      '9999-12-31T23:59:59Z',
+      '9999-12-31T23:59:59+14:00',
+      '9999-12-31T23:00:00-01:00',
+      '9999-12-31T23:59:59.999-14:00',
+      '0001-01-01T00:00:00+14:00',
     ])('should accept the edge %p', (value) => {
       expect(validate(value)).toHaveLength(0);
     });
 
-    it.each(['9999-12-31T23:00:00-01:00', '9999-12-31T23:59:59.999-14:00', '0000-01-01T00:00:00+14:00', '0000-01-01T00:00:00.000+00:01'])(
-      'should reject %p, whose UTC year is outside the range',
+    it.each(['0000-01-01', '0000-02-29', '0000-01-01T00:00Z', '0000-12-31T23:59:59-14:00', '0000-01-01T00:00:00+14:00', '0000-01-01T00:00:00.000+00:01'])(
+      'should reject %p, in year 0000',
       (value) => {
         expectRejected(value);
       },
@@ -115,23 +133,6 @@ describe('IsIsoDate', () => {
 
     it.each(['+010000-01-01T00:00:00Z', '-000001-01-01T00:00:00Z', '+002023-01-01', '10000-01-01'])('should reject the expanded year %p', (value) => {
       expectRejected(value);
-    });
-  });
-
-  describe('a date-time without an offset', () => {
-    // It is read in the server's time zone, so the verdict must follow the UTC year of that reading wherever the tests run.
-    it.each(['9999-12-31T23:59:59', '0000-01-01T00:00'])('should judge %p by its UTC year in the current time zone', (value) => {
-      const utcYear = new Date(value).getUTCFullYear();
-
-      if (utcYear >= 0 && utcYear <= 9999) {
-        expect(validate(value)).toHaveLength(0);
-      } else {
-        expectRejected(value);
-      }
-    });
-
-    it('should accept 9999-12-31T00:00:00 in every time zone', () => {
-      expect(validate('9999-12-31T00:00:00')).toHaveLength(0);
     });
   });
 });

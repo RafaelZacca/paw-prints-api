@@ -14,12 +14,14 @@ describe('PetsService', () => {
     description: 'A friendly dog',
     type: PetTypes.DOG,
     breed: 'Labradoodle',
-    birthDate: new Date('2022-05-01').toISOString(),
+    birthDate: '2022-05-01',
     gender: PetGender.MALE,
     location: 'Salta Capital, Salta',
   };
 
   const createdData = (call = 0) => (prisma.pet.create as jest.Mock).mock.calls[call][0].data as Record<string, unknown>;
+  // A `date` column comes back from Prisma as UTC midnight of the stored date.
+  const midnight = (date: string) => new Date(`${date}T00:00:00.000Z`);
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -29,7 +31,8 @@ describe('PetsService', () => {
           provide: PrismaService,
           useValue: {
             pet: {
-              create: jest.fn(),
+              // Like Prisma, the created row is returned with its id.
+              create: jest.fn(({ data }: { data: Record<string, unknown> }) => Promise.resolve({ ...data, id: 1 })),
               findMany: jest.fn(),
               findFirst: jest.fn(),
             },
@@ -48,15 +51,15 @@ describe('PetsService', () => {
 
   describe('create', () => {
     it('should create the pet owned by the given userId (AC5)', async () => {
-      const expectedCreatedPet = { id: 1, ...createDto, userId: 7 };
-      (prisma.pet.create as jest.Mock).mockResolvedValue(expectedCreatedPet);
+      const createdRow = { id: 1, ...createDto, birthDate: midnight('2022-05-01'), userId: 7 };
+      (prisma.pet.create as jest.Mock).mockResolvedValue(createdRow);
 
       const result = await service.create(createDto, 7);
 
       expect(prisma.pet.create).toHaveBeenCalledWith({
-        data: { ...createDto, userId: 7 },
+        data: { ...createDto, birthDate: midnight('2022-05-01'), userId: 7 },
       });
-      expect(result).toEqual(expectedCreatedPet);
+      expect(result).toEqual({ ...createdRow, birthDate: '2022-05-01' });
     });
 
     it('should upper-case type and gender', async () => {
@@ -84,11 +87,11 @@ describe('PetsService', () => {
 
   describe('findAll', () => {
     it('should only return pets owned by the given userId (AC1)', async () => {
-      const expectedPets = [
-        { id: 1, name: 'Lucky', type: PetTypes.DOG, images: [], medicalRecords: [] },
-        { id: 2, name: 'Max', type: PetTypes.CAT, images: [], medicalRecords: [] },
+      const rows = [
+        { id: 1, name: 'Lucky', type: PetTypes.DOG, birthDate: midnight('2022-05-01'), images: [], medicalRecords: [] },
+        { id: 2, name: 'Max', type: PetTypes.CAT, birthDate: midnight('2019-11-30'), images: [], medicalRecords: [] },
       ];
-      (prisma.pet.findMany as jest.Mock).mockResolvedValue(expectedPets);
+      (prisma.pet.findMany as jest.Mock).mockResolvedValue(rows);
 
       const result = await service.findAll(1);
 
@@ -96,7 +99,10 @@ describe('PetsService', () => {
         where: { userId: 1 },
         include: { images: true, medicalRecords: true },
       });
-      expect(result).toEqual(expectedPets);
+      expect(result).toEqual([
+        { ...rows[0], birthDate: '2022-05-01' },
+        { ...rows[1], birthDate: '2019-11-30' },
+      ]);
     });
 
     it('should return an empty array for a user with no pets (AC1)', async () => {
@@ -108,8 +114,8 @@ describe('PetsService', () => {
 
   describe('findOne', () => {
     it('should look the pet up by id and owner and include relations (AC2)', async () => {
-      const expectedPet = { id: 1, name: 'Lucky', type: PetTypes.DOG, images: [], medicalRecords: [] };
-      (prisma.pet.findFirst as jest.Mock).mockResolvedValue(expectedPet);
+      const row = { id: 1, name: 'Lucky', type: PetTypes.DOG, birthDate: midnight('2022-05-01'), images: [], medicalRecords: [] };
+      (prisma.pet.findFirst as jest.Mock).mockResolvedValue(row);
 
       const result = await service.findOne(1, 1);
 
@@ -117,7 +123,7 @@ describe('PetsService', () => {
         where: { id: 1, userId: 1 },
         include: { images: true, medicalRecords: true },
       });
-      expect(result).toEqual(expectedPet);
+      expect(result).toEqual({ ...row, birthDate: '2022-05-01' });
     });
 
     it('should throw NotFoundException when the pet is missing or not owned (AC3)', async () => {
@@ -129,7 +135,7 @@ describe('PetsService', () => {
 
   describe('findOwnedOrThrow', () => {
     it('should query by id and owner without relations when no include is given', async () => {
-      const pet = { id: 5, name: 'Lucky' };
+      const pet = { id: 5, name: 'Lucky', birthDate: midnight('2022-05-01') };
       (prisma.pet.findFirst as jest.Mock).mockResolvedValue(pet);
 
       await expect(service.findOwnedOrThrow(5, 2)).resolves.toEqual(pet);

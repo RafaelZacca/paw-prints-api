@@ -16,9 +16,11 @@ describe('MedicalRecordsService', () => {
     type: 'vaccine' as MedicalRecordTypes,
     description: 'A regular cold vaccine',
     imageBase64: 'base64-image-string',
-    date: new Date('2025-03-10').toISOString(),
+    date: '2025-03-10',
   };
 
+  // A `date` column comes back from Prisma as UTC midnight of the stored date.
+  const midnight = (date: string) => new Date(`${date}T00:00:00.000Z`);
   const createdData = () => (prisma.medicalRecord.create as jest.Mock).mock.calls[0][0].data as Record<string, unknown>;
 
   beforeEach(async () => {
@@ -34,7 +36,8 @@ describe('MedicalRecordsService', () => {
               findFirst: jest.fn(),
             },
             medicalRecord: {
-              create: jest.fn(),
+              // Like Prisma, the created row is returned with its id.
+              create: jest.fn(({ data }: { data: Record<string, unknown> }) => Promise.resolve({ ...data, id: 1 })),
             },
           },
         },
@@ -57,9 +60,9 @@ describe('MedicalRecordsService', () => {
     });
 
     it('should check ownership, then call Prisma medicalRecord.create with the explicit fields and an upper-cased type', async () => {
-      const expectedCreatedRecord = { id: 1, ...createDto, type: MedicalRecordTypes.VACCINE };
+      const createdRow = { id: 1, ...createDto, type: MedicalRecordTypes.VACCINE, date: midnight('2025-03-10') };
 
-      (prisma.medicalRecord.create as jest.Mock).mockResolvedValue(expectedCreatedRecord);
+      (prisma.medicalRecord.create as jest.Mock).mockResolvedValue(createdRow);
 
       const result = await service.create(createDto, 1, 1);
 
@@ -71,11 +74,11 @@ describe('MedicalRecordsService', () => {
           type: MedicalRecordTypes.VACCINE,
           description: 'A regular cold vaccine',
           imageBase64: 'base64-image-string',
-          date: createDto.date,
+          date: midnight('2025-03-10'),
         },
       });
 
-      expect(result).toEqual(expectedCreatedRecord);
+      expect(result).toEqual({ ...createdRow, date: '2025-03-10' });
     });
 
     it('should throw NotFoundException without writing when the pet is missing or not owned (AC4)', async () => {
