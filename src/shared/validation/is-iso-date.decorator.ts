@@ -42,6 +42,11 @@ function isCalendarDate(value: string): boolean {
   );
 }
 
+/** Whether the value is a string that `IsIsoDate` accepts. */
+export function isIsoDate(value: unknown): value is string {
+  return typeof value === 'string' && isCalendarDate(value);
+}
+
 /**
  * Checks that the value is an ISO 8601 calendar date or date-time (see `CALENDAR_DATE`) whose date exists, in years
  * 0001 to 9999. Only the date part is stored: a time and an offset are checked for form, then ignored, so
@@ -52,7 +57,7 @@ export function IsIsoDate(validationOptions?: ValidationOptions): PropertyDecora
     {
       name: IS_ISO_DATE,
       validator: {
-        validate: (value: unknown) => typeof value === 'string' && isCalendarDate(value),
+        validate: (value: unknown) => isIsoDate(value),
         defaultMessage: () => '$property must be an ISO 8601 date',
       },
     },

@@ -25,6 +25,7 @@ export class MedicalRecordsService {
       description: createMedicalRecordDto.description,
       imageBase64: createMedicalRecordDto.imageBase64,
       date: parseCalendarDate(createMedicalRecordDto.date),
+      nextDueDate: createMedicalRecordDto.nextDueDate ? parseCalendarDate(createMedicalRecordDto.nextDueDate) : null,
     };
     const created = await this.prisma.medicalRecord.create({
       data,

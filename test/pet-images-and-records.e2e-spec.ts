@@ -58,6 +58,7 @@ function createFakePrisma() {
       title: `seed-record-${petId}`,
       type: 'CHECKUP',
       date: new Date('2024-01-01T00:00:00.000Z'),
+      nextDueDate: null,
       createdAt: new Date('2024-01-01'),
     });
   };
@@ -488,13 +489,14 @@ describe('Pet images and medical records ownership (e2e)', () => {
     const values: unknown[] = [123, null, true, {}, [], 'x', '', 'a\u0000b', '\ud800'];
     const fieldsByRoute: [string, string[]][] = [
       ['/pet-images', ['petId', 'imageBase64']],
-      ['/medical-records', ['petId', 'title', 'type', 'description', 'imageBase64', 'date']],
+      ['/medical-records', ['petId', 'title', 'type', 'description', 'imageBase64', 'date', 'nextDueDate']],
     ];
     // A valid but unknown petId (123) passes validation and gets the ownership 404.
     const expectedStatus = (route: string, field: string, value: unknown) => {
       if (field === 'petId' && value === 123) return 404;
       if (value === 'x' && ['imageBase64', 'title', 'description'].includes(field)) return 201;
       if (route === '/medical-records' && field === 'imageBase64' && (value === null || value === '')) return 201;
+      if (route === '/medical-records' && field === 'nextDueDate' && value === null) return 201;
       return 400;
     };
     const matrix = fieldsByRoute.flatMap(([route, fields]) => fields.flatMap((field) => values.map((value) => [route, field, value] as const)));
@@ -555,6 +557,97 @@ describe('Pet images and medical records ownership (e2e)', () => {
       expect(res.body).toEqual(badRequest(message));
       expect(store.prisma.medicalRecord.create).not.toHaveBeenCalled();
       expect(store.records).toHaveLength(1);
+    });
+  });
+
+  describe('next due date on medical records', () => {
+    const badRequest = (message: string) => ({ message: `Validation failed (${message})`, error: 'Bad Request', statusCode: 400 });
+    const postNextDue = (nextDueDate: unknown, change: object = {}, token = tokenA) =>
+      postRecord({ ...recordBody(a1.id), date: '2026-01-10', nextDueDate, ...change }, token);
+    const createdData = () => store.prisma.medicalRecord.create.mock.calls[0][0].data;
+
+    it('returns the nextDueDate exactly as sent, on create and nested in the pet list and the pet', async () => {
+      const res = await postNextDue('2027-01-10').expect(201);
+      const id = (res.body as RecordRow).id;
+
+      expect(res.body).toMatchObject({ date: '2026-01-10', nextDueDate: '2027-01-10' });
+      const list = await request(server()).get('/pets').set('Authorization', `Bearer ${tokenA}`).expect(200);
+      const listed = (list.body as { id: number; medicalRecords: RecordRow[] }[]).find((p) => p.id === a1.id);
+      expect(listed?.medicalRecords.find((r) => r.id === id)).toMatchObject({ nextDueDate: '2027-01-10' });
+      expect((await getPet(a1.id, tokenA)).medicalRecords.find((r) => r.id === id)).toMatchObject({ nextDueDate: '2027-01-10' });
+    });
+
+    it('returns a null nextDueDate when it is omitted', async () => {
+      const res = await postRecord({ ...recordBody(a1.id), date: '2026-01-10' }).expect(201);
+      const id = (res.body as RecordRow).id;
+
+      expect(res.body).toHaveProperty('nextDueDate', null);
+      expect(createdData()).toHaveProperty('nextDueDate', null);
+      expect((await getPet(a1.id, tokenA)).medicalRecords.find((r) => r.id === id)).toHaveProperty('nextDueDate', null);
+    });
+
+    it('returns a null nextDueDate when it is sent as null', async () => {
+      const res = await postNextDue(null).expect(201);
+      const id = (res.body as RecordRow).id;
+
+      expect(res.body).toHaveProperty('nextDueDate', null);
+      expect(createdData()).toHaveProperty('nextDueDate', null);
+      expect((await getPet(a1.id, tokenA)).medicalRecords.find((r) => r.id === id)).toHaveProperty('nextDueDate', null);
+    });
+
+    it('rejects a nextDueDate before date with a 400 and writes nothing', async () => {
+      const res = await postNextDue('2026-01-09').expect(400);
+
+      expect(res.body).toEqual(badRequest('nextDueDate must not be before date'));
+      expect(store.prisma.medicalRecord.create).not.toHaveBeenCalled();
+      expect(store.records).toHaveLength(1);
+    });
+
+    it('accepts a nextDueDate on the same day as date', async () => {
+      const res = await postNextDue('2026-01-10').expect(201);
+
+      expect(res.body).toMatchObject({ date: '2026-01-10', nextDueDate: '2026-01-10' });
+    });
+
+    it.each([
+      ['', 'nextDueDate must be an ISO 8601 date'],
+      ['2027-02-30', 'nextDueDate must be an ISO 8601 date'],
+      ['10/01/2027', 'nextDueDate must be an ISO 8601 date'],
+      ['0000-01-01', 'nextDueDate must be an ISO 8601 date'],
+      ['10000-01-01', 'nextDueDate must be an ISO 8601 date'],
+      [20270110, 'nextDueDate must be a string'],
+    ])('rejects the nextDueDate %p with a 400 and writes nothing', async (nextDueDate, message) => {
+      const res = await postNextDue(nextDueDate).expect(400);
+
+      expect(res.body).toEqual(badRequest(message));
+      expect(store.prisma.medicalRecord.create).not.toHaveBeenCalled();
+      expect(store.records).toHaveLength(1);
+    });
+
+    it.each([
+      [undefined, 'date is required'],
+      ['not-a-date', 'date must be an ISO 8601 date'],
+    ])('reports only the date violation when date is %p and nextDueDate is well formed', async (date, message) => {
+      const res = await postNextDue('2027-01-10', { date }).expect(400);
+
+      expect(res.body).toEqual(badRequest(message));
+      expect(store.prisma.medicalRecord.create).not.toHaveBeenCalled();
+    });
+
+    it('compares and stores the dates as written in date-time forms', async () => {
+      const res = await postNextDue('2026-01-10T01:00:00-03:00', { date: '2026-01-10T23:00:00' }).expect(201);
+
+      expect(res.body).toMatchObject({ date: '2026-01-10', nextDueDate: '2026-01-10' });
+      expect(createdData().date).toEqual(new Date('2026-01-10T00:00:00.000Z'));
+      expect(createdData().nextDueDate).toEqual(new Date('2026-01-10T00:00:00.000Z'));
+    });
+
+    it("answers 400, not 404, for a nextDueDate before date on another user's pet", async () => {
+      const res = await postRecord({ ...recordBody(b1.id), date: '2026-01-10', nextDueDate: '2026-01-09' }).expect(400);
+
+      expect(res.body).toEqual(badRequest('nextDueDate must not be before date'));
+      expect(store.prisma.pet.findFirst).not.toHaveBeenCalled();
+      expect(store.prisma.medicalRecord.create).not.toHaveBeenCalled();
     });
   });
 });

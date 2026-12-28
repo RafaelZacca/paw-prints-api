@@ -5,6 +5,7 @@ import { ID_IN_RANGE, IS_REQUIRED, MUST_BE_INTEGER, MUST_BE_STRING } from '../..
 import { IsStorableText } from '../../shared/validation/is-storable-text.decorator';
 import { IsEnumIgnoringCase } from '../../shared/validation/is-enum-ignoring-case.decorator';
 import { IsIsoDate } from '../../shared/validation/is-iso-date.decorator';
+import { IsNotBefore } from '../../shared/validation/is-not-before.decorator';
 
 // Violations are reported in the order the fields are declared here.
 export class CreateMedicalRecordDto {
@@ -41,4 +42,12 @@ export class CreateMedicalRecordDto {
   @IsStorableText()
   @IsIsoDate()
   date: string;
+
+  // Optional: omitted or null when no next date is due. An empty string is rejected, unlike imageBase64.
+  @IsOptional()
+  @IsString(MUST_BE_STRING)
+  @IsStorableText()
+  @IsIsoDate()
+  @IsNotBefore('date')
+  nextDueDate?: string | null;
 }
