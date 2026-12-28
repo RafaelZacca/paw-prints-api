@@ -1,5 +1,7 @@
 # 🐾 Paw Prints API
 
+[![CI](https://github.com/RafaelZacca/paw-prints-api/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/RafaelZacca/paw-prints-api/actions/workflows/ci.yml)
+
 A backend REST API built with **NestJS**, **Prisma**, and **PostgreSQL**, designed to support the Paw Prints mobile application — helping pet owners track their pets’ medical history and details with ease.
 
 ## 🧩 Features
@@ -170,6 +172,8 @@ npm run test:e2e     # end-to-end tests (HTTP requests against the Nest app)
 ```
 
 Neither suite needs a `.env` file, Google credentials or a database. The unit tests stub their dependencies. The e2e suite stubs the database and uses its own fixed, fake configuration from `test/setup-e2e-env.ts`, which overrides anything set in the shell or in `.env`, so it gives the same result on every machine.
+
+CI runs lint (check only), the unit tests, the build, the e2e tests and a Docker image build on every pull request into `main` and on every push to `main`. To run the same lint gate locally, without fixing anything, use `npx eslint "{src,apps,libs,test}/**/*.ts" --max-warnings=0`.
 
 ## 📦 API Endpoints
 
