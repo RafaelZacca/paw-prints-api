@@ -60,7 +60,7 @@ describe('MedicalRecordsService', () => {
     });
 
     it('should check ownership, then call Prisma medicalRecord.create with the explicit fields and an upper-cased type', async () => {
-      const createdRow = { id: 1, ...createDto, type: MedicalRecordTypes.VACCINE, date: midnight('2025-03-10') };
+      const createdRow = { id: 1, ...createDto, type: MedicalRecordTypes.VACCINE, date: midnight('2025-03-10'), nextDueDate: null };
 
       (prisma.medicalRecord.create as jest.Mock).mockResolvedValue(createdRow);
 
@@ -75,6 +75,7 @@ describe('MedicalRecordsService', () => {
           description: 'A regular cold vaccine',
           imageBase64: 'base64-image-string',
           date: midnight('2025-03-10'),
+          nextDueDate: null,
         },
       });
 
@@ -90,6 +91,41 @@ describe('MedicalRecordsService', () => {
         expect(result.date).toBe('2026-01-10');
       },
     );
+
+    it('should store the nextDueDate 2027-01-10 as UTC midnight and return it as YYYY-MM-DD', async () => {
+      const result = await service.create({ ...createDto, nextDueDate: '2027-01-10' }, 1, 1);
+
+      expect(createdData().nextDueDate).toEqual(midnight('2027-01-10'));
+      expect(result.nextDueDate).toBe('2027-01-10');
+    });
+
+    it.each(['2027-01-10T01:00:00', '2027-01-10T23:30:00-03:00', '2027-01-10T00:00:00Z'])(
+      'should store the nextDueDate %p as 10 January 2027 and return it as YYYY-MM-DD',
+      async (nextDueDate) => {
+        const result = await service.create({ ...createDto, nextDueDate }, 1, 1);
+
+        expect(createdData().nextDueDate).toEqual(midnight('2027-01-10'));
+        expect(result.nextDueDate).toBe('2027-01-10');
+      },
+    );
+
+    it.each([
+      ['omitted', undefined],
+      ['null', null],
+    ])('should store and return a null nextDueDate when it is %s', async (_label, nextDueDate) => {
+      const result = await service.create({ ...createDto, nextDueDate }, 1, 1);
+
+      expect(createdData()).toHaveProperty('nextDueDate', null);
+      expect(result).toHaveProperty('nextDueDate', null);
+    });
+
+    it('should return a null nextDueDate for a row that has no nextDueDate key', async () => {
+      (prisma.medicalRecord.create as jest.Mock).mockResolvedValue({ id: 1, ...createDto, type: MedicalRecordTypes.VACCINE, date: midnight('2025-03-10') });
+
+      const result = await service.create(createDto, 1, 1);
+
+      expect(result).toHaveProperty('nextDueDate', null);
+    });
 
     it('should throw NotFoundException without writing when the pet is missing or not owned (AC4)', async () => {
       (prisma.pet.findFirst as jest.Mock).mockResolvedValue(null);
@@ -111,7 +147,7 @@ describe('MedicalRecordsService', () => {
 
       await service.create(dto, 1, 1);
 
-      expect(Object.keys(createdData()).sort()).toEqual(['date', 'description', 'imageBase64', 'petId', 'title', 'type']);
+      expect(Object.keys(createdData()).sort()).toEqual(['date', 'description', 'imageBase64', 'nextDueDate', 'petId', 'title', 'type']);
       expect(createdData().petId).toBe(1);
     });
   });

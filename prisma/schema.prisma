@@ -81,6 +81,7 @@ model MedicalRecord {
   description String
   imageBase64    String?
   date        DateTime @db.Date
+  nextDueDate DateTime? @db.Date
   createdAt   DateTime @default(now())
 
   pet Pet @relation(fields: [petId], references: [id])

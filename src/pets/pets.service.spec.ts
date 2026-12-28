@@ -179,8 +179,8 @@ describe('PetsService', () => {
       birthDate: midnight('2021-04-10'),
       images: [],
       medicalRecords: [
-        { id: 1, petId: 1, title: 'Rabies', date: midnight('2026-01-10') },
-        { id: 2, petId: 1, title: 'Checkup', date: midnight('0001-01-01') },
+        { id: 1, petId: 1, title: 'Rabies', date: midnight('2026-01-10'), nextDueDate: midnight('2027-01-10') },
+        { id: 2, petId: 1, title: 'Checkup', date: midnight('0001-01-01'), nextDueDate: null },
       ],
     });
 
@@ -191,6 +191,7 @@ describe('PetsService', () => {
 
       expect(pet.birthDate).toBe('2021-04-10');
       expect(pet.medicalRecords?.map((r) => r.date)).toEqual(['2026-01-10', '0001-01-01']);
+      expect(pet.medicalRecords?.map((r) => r.nextDueDate)).toEqual(['2027-01-10', null]);
     });
 
     it('should return the birthDate and every record date as YYYY-MM-DD from findOne', async () => {
@@ -202,8 +203,8 @@ describe('PetsService', () => {
         ...rowWithRecords(),
         birthDate: '2021-04-10',
         medicalRecords: [
-          { id: 1, petId: 1, title: 'Rabies', date: '2026-01-10' },
-          { id: 2, petId: 1, title: 'Checkup', date: '0001-01-01' },
+          { id: 1, petId: 1, title: 'Rabies', date: '2026-01-10', nextDueDate: '2027-01-10' },
+          { id: 2, petId: 1, title: 'Checkup', date: '0001-01-01', nextDueDate: null },
         ],
       });
     });
