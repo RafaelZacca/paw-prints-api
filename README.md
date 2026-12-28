@@ -176,7 +176,9 @@ npm run test:e2e     # end-to-end tests (HTTP requests against the Nest app)
 
 Neither suite needs a `.env` file, Google credentials or a database. The unit tests stub their dependencies. The e2e suite stubs the database and uses its own fixed, fake configuration from `test/setup-e2e-env.ts`, which overrides anything set in the shell or in `.env`, so it gives the same result on every machine. A `.env` in the project root, whatever it contains, does not change the result of either suite.
 
-CI runs lint (check only), the unit tests, the build, the e2e tests and a Docker image build on every pull request into `main` and on every push to `main`. To run the same lint gate locally, without fixing anything, use `npx eslint "{src,apps,libs,test}/**/*.ts" --max-warnings=0`.
+CI runs lint (check only), the unit tests with coverage, the build, the e2e tests and a Docker image build on every pull request into `main` and on every push to `main`. To run the same lint gate locally, without fixing anything, use `npx eslint "{src,apps,libs,test}/**/*.ts" --max-warnings=0`.
+
+On a pull request, CI also checks out the base branch in the same run, measures its unit-test coverage with the same jest command, and fails if line, statement, branch or function coverage drops by more than 0.1 percentage points ([`.github/scripts/coverage-compare.js`](.github/scripts/coverage-compare.js)). On `main` it only prints the four numbers. Every source file in `src/` counts, including files no unit test imports (at 0%), so a new file without tests lowers the numbers.
 
 ## 📦 API Endpoints
 
