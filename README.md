@@ -287,6 +287,7 @@ Example response, with `imageBase64` shortened:
       "description": "Yearly booster",
       "imageBase64": null,
       "date": "2026-01-10",
+      "nextDueDate": "2027-01-10",
       "createdAt": "2026-01-15T12:07:00.000Z"
     }
   ]
@@ -316,18 +317,19 @@ A pet that is missing or belongs to someone else gets `404` `Pet not found`. It 
 | `description` | Required string |
 | `imageBase64` | Optional string; an empty string is accepted |
 | `date` | Required calendar date, as for `birthDate`; returned as `YYYY-MM-DD` |
+| `nextDueDate` | Optional calendar date, as for `date` (`YYYY-MM-DD`, a date-time keeps only the date as written); not before `date` (the same day is accepted). Omit it or send `null` when there is none; an empty string is rejected. Returned as `YYYY-MM-DD`, or `null` when not set. It cannot be changed after the record is created. |
 
-A pet that is missing or belongs to someone else gets `404` `Pet not found`. It answers `201` with the record: `id, petId, title, type, description, imageBase64, date, createdAt`. `imageBase64` is `null` when it was not sent. Other errors: see [Errors](#-errors).
+A pet that is missing or belongs to someone else gets `404` `Pet not found`. It answers `201` with the record: `id, petId, title, type, description, imageBase64, date, nextDueDate, createdAt`. `imageBase64` is `null` when it was not sent. `nextDueDate` is `null` when it was not sent. Other errors: see [Errors](#-errors).
 
 ### 🚫 Errors
 
-**Validation (`400`).** An invalid body gets one `400` that lists one violation per invalid field, in the order the fields are listed above, separated by a semicolon and a space. For each field only the first failed rule is reported: presence, then type, then characters, then the value rule (range, enum or date). For example, `POST /medical-records` with `{"petId":"1","type":"XRAY"}` gets:
+**Validation (`400`).** An invalid body gets one `400` that lists one violation per invalid field, in the order the fields are listed above, separated by a semicolon and a space. For each field only the first failed rule is reported: presence, then type, then characters, then the value rule (range, enum or date), and last a rule that compares two fields, checked only when both are valid. For example, `POST /medical-records` with `{"petId":"1","type":"XRAY"}` gets:
 
 ```json
 {"message":"Validation failed (petId must be an integer; title is required; type must be one of: VACCINE, CHECKUP, SURGERY; description is required; date is required)","error":"Bad Request","statusCode":400}
 ```
 
-The messages are `<field> is required`, `<field> must be a string`, `<field> must be an integer`, `<field> must be between 1 and 2147483647`, `<field> contains invalid characters` (a NUL character or an unpaired surrogate), `<field> must be one of: …` and `<field> must be an ISO 8601 date`. Errors on the `:id` path parameter use the same `Validation failed (…)` format. Unknown body keys are ignored, not rejected. Values are not converted, so `"1"` is not an integer.
+The messages are `<field> is required`, `<field> must be a string`, `<field> must be an integer`, `<field> must be between 1 and 2147483647`, `<field> contains invalid characters` (a NUL character or an unpaired surrogate), `<field> must be one of: …`, `<field> must be an ISO 8601 date` and `<field> must not be before <other field>` (as in `nextDueDate must not be before date`). Errors on the `:id` path parameter use the same `Validation failed (…)` format. Unknown body keys are ignored, not rejected. Values are not converted, so `"1"` is not an integer.
 
 **Not signed in (`401`).** A JWT route answers `{"message":"Unauthorized","statusCode":401}` when:
 
