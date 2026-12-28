@@ -62,6 +62,9 @@ function createFakePrisma() {
     });
   };
   const pet = {
+    findMany: jest.fn(({ where, include }: { where: { userId: number }; include?: Include }) =>
+      Promise.resolve(pets.filter((p) => p.userId === where.userId).map((p) => withRelations(p, include))),
+    ),
     findFirst: jest.fn(({ where, include }: { where: { id: number; userId: number }; include?: Include }) => {
       const row = pets.find((p) => p.id === where.id && p.userId === where.userId);
       return Promise.resolve(row ? withRelations(row, include) : null);
@@ -513,6 +516,45 @@ describe('Pet images and medical records ownership (e2e)', () => {
 
       expect((res.body as { message: string }).message).toMatch(/^Validation failed \(/);
       expectNoDatabaseCall();
+    });
+  });
+
+  describe('calendar dates on medical records', () => {
+    const badRequest = (message: string) => ({ message: `Validation failed (${message})`, error: 'Bad Request', statusCode: 400 });
+    const postDate = (date: unknown) => postRecord({ ...recordBody(a1.id), date });
+
+    it('returns a YYYY-MM-DD date exactly as sent, on create and nested in the pet list and the pet', async () => {
+      const res = await postDate('2026-01-10').expect(201);
+      const id = (res.body as RecordRow).id;
+
+      expect(res.body).toMatchObject({ date: '2026-01-10' });
+      const list = await request(server()).get('/pets').set('Authorization', `Bearer ${tokenA}`).expect(200);
+      const listed = (list.body as { id: number; medicalRecords: RecordRow[] }[]).find((p) => p.id === a1.id);
+      expect(listed?.medicalRecords.find((r) => r.id === id)).toMatchObject({ date: '2026-01-10' });
+      expect((await getPet(a1.id, tokenA)).medicalRecords.find((r) => r.id === id)).toMatchObject({ date: '2026-01-10' });
+    });
+
+    it.each(['2026-01-10T23:30:00-03:00', '2026-01-10T00:00:00Z', '2026-01-10T01:00:00'])('keeps only the date written in the date-time %p', async (date) => {
+      const res = await postDate(date).expect(201);
+
+      expect(res.body).toMatchObject({ date: '2026-01-10' });
+      expect(store.prisma.medicalRecord.create.mock.calls[0][0].data.date).toEqual(new Date('2026-01-10T00:00:00.000Z'));
+    });
+
+    it.each([
+      ['2021-02-30', 'date must be an ISO 8601 date'],
+      ['2021-13-01', 'date must be an ISO 8601 date'],
+      ['10/04/2021', 'date must be an ISO 8601 date'],
+      ['0000-01-01', 'date must be an ISO 8601 date'],
+      ['10000-01-01', 'date must be an ISO 8601 date'],
+      ['', 'date is required'],
+      [20210410, 'date must be a string'],
+    ])('rejects the date %p with a 400 and writes nothing', async (date, message) => {
+      const res = await postDate(date).expect(400);
+
+      expect(res.body).toEqual(badRequest(message));
+      expect(store.prisma.medicalRecord.create).not.toHaveBeenCalled();
+      expect(store.records).toHaveLength(1);
     });
   });
 });

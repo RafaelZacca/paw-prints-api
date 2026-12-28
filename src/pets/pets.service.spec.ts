@@ -155,6 +155,68 @@ describe('PetsService', () => {
     });
   });
 
+  describe('calendar dates', () => {
+    it.each(['2021-04-10', '2021-04-10T01:00:00', '2021-04-10T23:30:00', '2021-04-10T23:30:00-03:00', '2021-04-10T00:00:00Z'])(
+      'should store the birthDate %p as 10 April 2021 and return it as YYYY-MM-DD',
+      async (birthDate) => {
+        const result = await service.create({ ...createDto, birthDate }, 7);
+
+        expect(createdData().birthDate).toEqual(midnight('2021-04-10'));
+        expect(result.birthDate).toBe('2021-04-10');
+      },
+    );
+
+    it('should not add a medicalRecords key to a created pet', async () => {
+      const result = await service.create(createDto, 7);
+
+      expect(result).not.toHaveProperty('medicalRecords');
+    });
+
+    const rowWithRecords = () => ({
+      id: 1,
+      userId: 1,
+      name: 'Lucky',
+      birthDate: midnight('2021-04-10'),
+      images: [],
+      medicalRecords: [
+        { id: 1, petId: 1, title: 'Rabies', date: midnight('2026-01-10') },
+        { id: 2, petId: 1, title: 'Checkup', date: midnight('0001-01-01') },
+      ],
+    });
+
+    it('should return the birthDate and every record date as YYYY-MM-DD from findAll', async () => {
+      (prisma.pet.findMany as jest.Mock).mockResolvedValue([rowWithRecords()]);
+
+      const [pet] = await service.findAll(1);
+
+      expect(pet.birthDate).toBe('2021-04-10');
+      expect(pet.medicalRecords?.map((r) => r.date)).toEqual(['2026-01-10', '0001-01-01']);
+    });
+
+    it('should return the birthDate and every record date as YYYY-MM-DD from findOne', async () => {
+      (prisma.pet.findFirst as jest.Mock).mockResolvedValue(rowWithRecords());
+
+      const pet = await service.findOne(1, 1);
+
+      expect(pet).toEqual({
+        ...rowWithRecords(),
+        birthDate: '2021-04-10',
+        medicalRecords: [
+          { id: 1, petId: 1, title: 'Rabies', date: '2026-01-10' },
+          { id: 2, petId: 1, title: 'Checkup', date: '0001-01-01' },
+        ],
+      });
+    });
+
+    it('should return the stored row unchanged from findOwnedOrThrow', async () => {
+      const row = rowWithRecords();
+      (prisma.pet.findFirst as jest.Mock).mockResolvedValue(row);
+
+      await expect(service.findOwnedOrThrow(1, 1)).resolves.toBe(row);
+      expect(row.birthDate).toEqual(midnight('2021-04-10'));
+    });
+  });
+
   describe('owner guard (defence in depth, a server bug: plain Error -> 500)', () => {
     const badUserIds = [undefined, null, NaN, '1', 1.5, 0, -1] as unknown as number[];
 

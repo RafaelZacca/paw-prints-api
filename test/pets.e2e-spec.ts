@@ -393,4 +393,59 @@ describe('Pets ownership (e2e)', () => {
       expectNoWrite();
     });
   });
+
+  describe('calendar dates', () => {
+    const badRequest = (message: string) => ({ message: `Validation failed (${message})`, error: 'Bad Request', statusCode: 400 });
+    const postPet = (birthDate: unknown) =>
+      request(server())
+        .post('/pets')
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ ...newPet, birthDate });
+    const getPets = async () => (await request(server()).get('/pets').set('Authorization', `Bearer ${tokenA}`).expect(200)).body as PetRow[];
+    const getPet = async (id: number) => (await request(server()).get(`/pets/${id}`).set('Authorization', `Bearer ${tokenA}`).expect(200)).body as PetRow;
+
+    it('returns a YYYY-MM-DD birthDate exactly as sent, on create, list and read', async () => {
+      const res = await postPet('2021-04-10').expect(201);
+      const id = (res.body as PetRow).id;
+
+      expect(res.body).toMatchObject({ birthDate: '2021-04-10' });
+      expect((await getPets()).find((p) => p.id === id)).toMatchObject({ birthDate: '2021-04-10' });
+      expect(await getPet(id)).toMatchObject({ birthDate: '2021-04-10' });
+    });
+
+    it.each(['2021-04-10T01:00:00', '2021-04-10T23:30:00', '2021-04-10T23:30:00-03:00', '2021-04-10T00:00:00Z'])(
+      'keeps only the date written in the date-time %p',
+      async (birthDate) => {
+        const res = await postPet(birthDate).expect(201);
+
+        expect(res.body).toMatchObject({ birthDate: '2021-04-10' });
+        expect(store.prisma.pet.create.mock.calls[0][0].data.birthDate).toEqual(new Date('2021-04-10T00:00:00.000Z'));
+      },
+    );
+
+    it("returns the dates of the pet's medical records as YYYY-MM-DD on list and read", async () => {
+      const listed = (await getPets()).find((p) => p.id === a1.id);
+      const read = await getPet(a1.id);
+
+      for (const pet of [listed, read]) {
+        expect(pet).toMatchObject({ birthDate: '2020-01-15', medicalRecords: [expect.objectContaining({ date: '2026-01-10' })] });
+      }
+    });
+
+    it.each([
+      ['2021-02-30', 'birthDate must be an ISO 8601 date'],
+      ['2021-13-01', 'birthDate must be an ISO 8601 date'],
+      ['10/04/2021', 'birthDate must be an ISO 8601 date'],
+      ['0000-01-01', 'birthDate must be an ISO 8601 date'],
+      ['10000-01-01', 'birthDate must be an ISO 8601 date'],
+      ['', 'birthDate is required'],
+      [20210410, 'birthDate must be a string'],
+    ])('rejects the birthDate %p with a 400 and writes nothing', async (birthDate, message) => {
+      const res = await postPet(birthDate).expect(400);
+
+      expect(res.body).toEqual(badRequest(message));
+      expect(store.prisma.pet.create).not.toHaveBeenCalled();
+      expect(store.rows).toHaveLength(3);
+    });
+  });
 });

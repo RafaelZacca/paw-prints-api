@@ -81,6 +81,16 @@ describe('MedicalRecordsService', () => {
       expect(result).toEqual({ ...createdRow, date: '2025-03-10' });
     });
 
+    it.each(['2026-01-10', '2026-01-10T01:00:00', '2026-01-10T23:30:00', '2026-01-10T23:30:00-03:00', '2026-01-10T00:00:00Z'])(
+      'should store the date %p as 10 January 2026 and return it as YYYY-MM-DD',
+      async (date) => {
+        const result = await service.create({ ...createDto, date }, 1, 1);
+
+        expect(createdData().date).toEqual(midnight('2026-01-10'));
+        expect(result.date).toBe('2026-01-10');
+      },
+    );
+
     it('should throw NotFoundException without writing when the pet is missing or not owned (AC4)', async () => {
       (prisma.pet.findFirst as jest.Mock).mockResolvedValue(null);
 
