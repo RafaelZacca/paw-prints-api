@@ -42,14 +42,50 @@ jobs:
       - name: Lint (check only)
         run: npx eslint "{src,apps,libs,test}/**/*.ts" --max-warnings=0
 
-      - name: Unit tests
-        run: npm test
+      - name: Unit tests with coverage
+        # The jest run of npm test, plus a json-summary report for the coverage check.
+        run: npx jest --coverage --coverageReporters=json-summary --coverageDirectory="$RUNNER_TEMP/coverage-pr"
 
       - name: Build
         run: npm run build
 
       - name: E2E tests
         run: npm run test:e2e
+
+      # The base branch steps run last: tsconfig.json has no "include", so a base/ folder
+      # present during the build would be compiled too.
+      - name: Check out the base branch
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+
+      - name: Install base branch dependencies
+        if: github.event_name == 'pull_request'
+        working-directory: base
+        run: npm ci
+
+      - name: Generate the base branch Prisma client
+        if: github.event_name == 'pull_request'
+        working-directory: base
+        run: npx prisma generate
+
+      - name: Measure base branch coverage
+        if: github.event_name == 'pull_request'
+        working-directory: base
+        # Same command as "Unit tests with coverage", so the base needs no coverage setup of its own.
+        run: |
+          npx jest --coverage --coverageReporters=json-summary --coverageDirectory="$RUNNER_TEMP/coverage-base" \
+            || { echo "::error::Cannot measure the base branch coverage: its unit tests failed"; exit 1; }
+
+      - name: Coverage check
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            node .github/scripts/coverage-compare.js "$RUNNER_TEMP/coverage-pr/coverage-summary.json" "$RUNNER_TEMP/coverage-base/coverage-summary.json"
+          else
+            node .github/scripts/coverage-compare.js "$RUNNER_TEMP/coverage-pr/coverage-summary.json"
+          fi
 
   docker:
     name: Docker image build
