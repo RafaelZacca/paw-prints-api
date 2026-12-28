@@ -33,6 +33,10 @@ function readCoverage(file, label) {
     if (!metric) fail(`No ${label} coverage: ${file} has no ${name} total`);
     // Computed from the counts, not the rounded pct field. A metric with nothing to cover counts as 100%.
     percents[name] = metric.total ? (100 * metric.covered) / metric.total : 100;
+    // Number.isFinite rejects strings, so a malformed count can never turn into a NaN that reads as no drop.
+    if (!Number.isFinite(metric.total) || !Number.isFinite(metric.covered) || !Number.isFinite(percents[name])) {
+      fail(`No ${label} coverage: ${file} has no valid ${name} counts`);
+    }
   }
   return percents;
 }
