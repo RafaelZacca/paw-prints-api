@@ -50,3 +50,14 @@ jobs:
 
       - name: E2E tests
         run: npm run test:e2e
+
+  docker:
+    name: Docker image build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Build the runtime image (not pushed)
+        run: docker build --target runtime --tag paw-prints-api:ci .
